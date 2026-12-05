@@ -6,6 +6,8 @@
     <title>SKYGRID — 여행 일정 플래너</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- URL 길이 대폭 단축용 LZ-String 압축 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
     <!-- Noto Sans KR & Inter 폰트 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -459,10 +461,8 @@
             }).join('');
 
             if (delBtn) {
-                const canDelete = tripList.length > 1;
-                delBtn.disabled = !canDelete;
-                delBtn.classList.toggle('opacity-40', !canDelete);
-                delBtn.classList.toggle('cursor-not-allowed', !canDelete);
+                delBtn.disabled = tripList.length <= 1;
+                delBtn.classList.toggle('opacity-40', tripList.length <= 1);
             }
         }
 
@@ -473,12 +473,11 @@
             saveState();
             renderAll(true);
             syncMapToActiveDay();
-            const label = state.title && state.title.trim() ? `'${state.title}'` : '선택한 여행';
-            showToast(`✈️ ${label} 일정을 불러왔습니다.`);
+            const label = (state.title && state.title.trim()) ? state.title.trim() : '선택한 여행';
+            showToast(`✈️ '${label}' 일정을 불러왔습니다.`);
         }
 
         function createNewTrip() {
-            const tripCount = Object.keys(store.trips).length + 1;
             const newTrip = createBlankTrip('');
             store.trips[newTrip.id] = newTrip;
             store.currentTripId = newTrip.id;
@@ -488,18 +487,18 @@
             syncMapToActiveDay();
             const titleInput = document.getElementById('tripTitleInput');
             if (titleInput) titleInput.focus();
-            showToast(`✈️ 새 여행(${tripCount}번째)이 생성되었습니다. 제목을 입력해 보세요!`);
+            showToast('✈️ 새 여행 일정이 생성되었습니다.');
         }
 
         function openDeleteTripModal() {
             if (Object.keys(store.trips).length <= 1) {
-                showToast('최소 1개의 여행은 유지되어야 합니다.');
+                showToast('최소 1개의 여행 일정은 유지되어야 합니다.');
                 return;
             }
             const desc = document.getElementById('deleteTripModalDesc');
-            const titleText = state.title && state.title.trim() ? `'${state.title}'` : '현재 선택된 여행';
+            const name = (state.title && state.title.trim()) ? `'${state.title.trim()}'` : '현재 여행';
             if (desc) {
-                desc.textContent = `${titleText} 일정이 목록에서 삭제됩니다.`;
+                desc.textContent = `${name} 일정과 포함된 모든 장소가 영구 삭제됩니다.`;
             }
             const modal = document.getElementById('deleteTripModal');
             modal.classList.remove('hidden');
@@ -519,45 +518,120 @@
                 return;
             }
             delete store.trips[state.id];
-            const nextId = Object.keys(store.trips)[0];
-            store.currentTripId = nextId;
-            state = store.trips[nextId];
+            const remainingIds = Object.keys(store.trips);
+            store.currentTripId = remainingIds[0];
+            state = store.trips[store.currentTripId];
             closeDeleteTripModal();
             saveState();
             renderAll(true);
             syncMapToActiveDay();
-            showToast('여행이 삭제되었습니다.');
+            showToast('여행 일정이 삭제되었습니다.');
         }
 
-        // 서버 없이 URL 해시(#trip=...)로 일정 압축 및 복원
+        // 서버 없이 URL 해시(#t=...)로 초경량 압축 및 복원
+        const CAT_LIST = ['명소', '식당', '카페', '숙소', '이동'];
+
+        function packItemCompact(item) {
+            const catIdx = Math.max(0, CAT_LIST.indexOf(item.category));
+            const arr = [
+                item.name || '',
+                catIdx,
+                Number(item.duration) || 60,
+                Number(item.cost) || 0,
+                item.memo || ''
+            ];
+            if (item.lat != null && item.lng != null) {
+                arr.push(Number(Number(item.lat).toFixed(4)), Number(Number(item.lng).toFixed(4)));
+            }
+            // 뒤쪽 기본값(빈 메모, 0원) 생략해 길이 추가 단축
+            while (arr.length > 2 && (arr[arr.length - 1] === '' || arr[arr.length - 1] === 0)) {
+                arr.pop();
+            }
+            return arr;
+        }
+
+        function unpackItemCompact(arr, prefix, idx) {
+            return {
+                id: `${prefix}-${Date.now()}-${idx}`,
+                name: arr[0] || '',
+                category: CAT_LIST[arr[1]] || '명소',
+                duration: Number(arr[2]) || 60,
+                cost: Number(arr[3]) || 0,
+                memo: arr[4] || '',
+                ...(arr[5] != null && arr[6] != null ? { lat: arr[5], lng: arr[6] } : {})
+            };
+        }
+
         function encodeTripToUrlHash(tripObj) {
-            const json = JSON.stringify(tripObj);
-            const bytes = new TextEncoder().encode(json);
-            let binary = '';
-            for (let i = 0; i < bytes.length; i++) {
-                binary += String.fromCharCode(bytes[i]);
+            // 긴 JSON 키 이름을 제거한 초경량 배열 포맷
+            const compact = [
+                tripObj.title || '',
+                Number(tripObj.travelerCount) || 2,
+                (tripObj.candidates || []).map(packItemCompact),
+                (tripObj.days || []).map(d => [
+                    d.startTime === '10:00' ? '' : (d.startTime || '10:00'),
+                    (d.items || []).map(packItemCompact)
+                ])
+            ];
+            const rawStr = JSON.stringify(compact);
+            if (window.LZString) {
+                return 't=' + LZString.compressToEncodedURIComponent(rawStr);
             }
-            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            const bytes = new TextEncoder().encode(rawStr);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+            return 't2=' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         }
 
-        function decodeTripFromUrlHash(encoded) {
-            let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-            while (base64.length % 4) base64 += '=';
-            const binary = atob(base64);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-                bytes[i] = binary.charCodeAt(i);
+        function decodeTripFromUrlHash(hashStr) {
+            // 1) 신규 초경량 포맷 (#t=... 또는 #t2=...)
+            if (hashStr.startsWith('#t=') || hashStr.startsWith('#t2=')) {
+                let rawStr = '';
+                if (hashStr.startsWith('#t=') && window.LZString) {
+                    rawStr = LZString.decompressFromEncodedURIComponent(hashStr.slice(3));
+                } else {
+                    const encoded = hashStr.slice(4);
+                    let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+                    while (base64.length % 4) base64 += '=';
+                    const binary = atob(base64);
+                    const bytes = new Uint8Array(binary.length);
+                    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                    rawStr = new TextDecoder().decode(bytes);
+                }
+                const compact = JSON.parse(rawStr);
+                const days = (compact[3] || []).map((dArr, dIdx) => ({
+                    id: `day-${dIdx + 1}`,
+                    label: `Day ${dIdx + 1}`,
+                    startTime: dArr[0] || '10:00',
+                    items: (dArr[1] || []).map((it, iIdx) => unpackItemCompact(it, `i${dIdx}`, iIdx))
+                }));
+                return {
+                    title: compact[0] || '',
+                    travelerCount: Number(compact[1]) || 2,
+                    activeDayId: days[0]?.id || 'day-1',
+                    candidates: (compact[2] || []).map((it, cIdx) => unpackItemCompact(it, 'c', cIdx)),
+                    days
+                };
             }
-            const json = new TextDecoder().decode(bytes);
-            return JSON.parse(json);
+
+            // 2) 기존 구버전(#trip=...) 하위 호환
+            if (hashStr.startsWith('#trip=')) {
+                let base64 = hashStr.slice(6).replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4) base64 += '=';
+                const binary = atob(base64);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                return JSON.parse(new TextDecoder().decode(bytes));
+            }
+            return null;
         }
 
         function copyShareUrl() {
             try {
-                const payload = encodeTripToUrlHash(state);
+                const hashPayload = encodeTripToUrlHash(state);
                 const baseUrl = window.location.href.split('#')[0];
-                const shareUrl = `${baseUrl}#trip=${payload}`;
-                copyTextFallback(shareUrl, '🔗 일정 공유 링크가 복사되었습니다! 친구에게 바로 보내보세요.');
+                const shareUrl = `${baseUrl}#${hashPayload}`;
+                copyTextFallback(shareUrl, `🔗 초경량 공유 링크(${shareUrl.length}자)가 복사되었습니다!`);
             } catch (e) {
                 showToast('공유 링크 생성에 실패했습니다.');
             }
@@ -565,10 +639,9 @@
 
         function checkIncomingSharedUrl() {
             const hash = window.location.hash || '';
-            if (!hash.startsWith('#trip=')) return;
+            if (!hash.startsWith('#t=') && !hash.startsWith('#t2=') && !hash.startsWith('#trip=')) return;
             try {
-                const encoded = hash.slice(6);
-                const imported = decodeTripFromUrlHash(encoded);
+                const imported = decodeTripFromUrlHash(hash);
                 if (imported && Array.isArray(imported.days) && imported.days.length > 0) {
                     const importedTrip = {
                         ...imported,
