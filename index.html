@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKYGRID — 여행 일정 플래너</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Noto Sans KR & Inter 폰트 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* 각진 하늘하늘색 그리드 테마 스타일 */
+        * {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            border-radius: 0px !important;
+        }
+
+        body {
+            background-color: #f4faff;
+            background-image:
+                linear-gradient(to right, rgba(186, 230, 253, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(186, 230, 253, 0.35) 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: #0c4a6e;
+        }
+
+        .shadow-sharp {
+            box-shadow: 3px 3px 0px #7dd3fc;
+        }
+
+        .shadow-sharp-sm {
+            box-shadow: 2px 2px 0px #bae6fd;
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f0f9ff;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #bae6fd;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #7dd3fc;
+        }
+
+        .dragging-card {
+            opacity: 0.45;
+            border: 1px dashed #0284c7 !important;
+        }
+
+        .drag-over-card {
+            border-top: 3px solid #0284c7 !important;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none sm:select-auto">
+
+    <!-- ================= 상단 헤더 ================= -->
+    <header class="bg-white/95 backdrop-blur-sm border-b-2 border-sky-300 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0">
+        <!-- 좌측: 브랜드, 여행 선택기 및 여행 제목 -->
+        <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+            <div class="bg-sky-500 text-white px-2.5 py-1 border border-sky-600 font-bold text-xs tracking-wider flex items-center gap-1 shrink-0 shadow-sharp-sm">
+                <span class="text-[11px]">✈️</span>
+                <span>SKYGRID</span>
+            </div>
+
+            <!-- 여행별 선택 및 생성/삭제 컨트롤 -->
+            <div class="flex items-center gap-1 shrink-0">
+                <select
+                    id="tripSelector"
+                    onchange="switchTrip(this.value)"
+                    class="bg-sky-50 hover:bg-sky-100 border border-sky-300 px-2 py-1 text-xs font-bold text-sky-900 focus:border-sky-500 focus:outline-none max-w-[140px] sm:max-w-[170px]"
+                    title="저장된 여행 목록 선택"
+                ></select>
+                <button onclick="createNewTrip()" class="bg-white hover:bg-sky-50 border border-sky-300 text-sky-800 text-xs font-bold px-2 py-1 transition-colors" title="새 여행 일정 만들기">
+                    + 새 여행
+                </button>
+                <button id="deleteTripBtn" onclick="openDeleteTripModal()" class="bg-white hover:bg-rose-50 border border-sky-200 hover:border-rose-300 text-sky-400 hover:text-rose-600 text-xs font-bold px-1.5 py-1 transition-colors" title="현재 여행 삭제">
+                    삭제
+                </button>
+            </div>
+
+            <input
+                id="tripTitleInput"
+                type="text"
+                placeholder="여행 제목을 입력하세요"
+                oninput="updateTripTitle(this.value)"
+                class="bg-transparent border-b border-transparent hover:border-sky-300 focus:border-sky-500 focus:bg-sky-50/50 px-1.5 py-0.5 text-sm sm:text-base font-bold text-sky-950 placeholder-sky-300 focus:outline-none w-full min-w-[140px] max-w-xs transition-colors"
+            >
+        </div>
+
+        <!-- 우측: 경비 N빵 요약 & 액션 버튼 -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+            <!-- 인원수 & N빵 경비 표시 -->
+            <div class="hidden lg:flex items-center gap-2 bg-sky-50/80 border border-sky-200 px-2.5 py-1 text-xs">
+                <span class="text-sky-600 font-medium">인원</span>
+                <div class="flex items-center border border-sky-300 bg-white">
+                    <button onclick="updateTravelerCount(-1)" class="px-1.5 py-0.5 hover:bg-sky-100 text-sky-800 font-bold">-</button>
+                    <span id="travelerCountDisplay" class="px-2 font-bold text-sky-950">2</span>
+                    <button onclick="updateTravelerCount(1)" class="px-1.5 py-0.5 hover:bg-sky-100 text-sky-800 font-bold">+</button>
+                </div>
+                <span class="text-sky-300">|</span>
+                <span class="text-sky-700">총 <strong id="totalCostDisplay" class="text-sky-950">0원</strong></span>
+                <span class="text-sky-600 font-bold">(1인 <span id="perPersonCostDisplay">0원</span>)</span>
+            </div>
+
+            <!-- 서버 없이 URL로 일정 공유 버튼 -->
+            <button onclick="copyShareUrl()" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-bold px-2.5 py-1.5 transition-colors flex items-center gap-1" title="현재 일정을 URL 링크로 복사해 공유">
+                <span>🔗</span><span class="hidden sm:inline">링크 공유</span>
+            </button>
+
+            <button onclick="openExportModal()" class="bg-sky-500 hover:bg-sky-600 border border-sky-600 text-white text-xs font-bold px-2.5 py-1.5 shadow-sharp-sm transition-colors flex items-center gap-1" title="날짜별 일정을 스마트폰용 사진으로 저장">
+                <span>📱</span><span class="hidden sm:inline">사진 저장</span>
+            </button>
+
+            <button onclick="copyItineraryText()" class="bg-white hover:bg-sky-50 border border-sky-300 text-sky-800 text-xs font-bold px-2.5 py-1.5 transition-colors" title="일정 텍스트 복사">
+                복사
+            </button>
+
+            <button onclick="openResetModal()" class="bg-white hover:bg-rose-50 border border-sky-200 hover:border-rose-300 text-sky-500 hover:text-rose-600 text-xs font-bold px-2 py-1.5 transition-colors" title="현재 여행 내용 초기화">
+                초기화
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= 모바일 전용 탭 네비게이션 ================= -->
+    <nav class="lg:hidden grid grid-cols-3 bg-white border-b border-sky-200 text-xs font-bold shrink-0">
+        <button id="mobTabCandidates" onclick="switchMobileTab('candidates')" class="py-2.5 border-b-2 border-transparent text-sky-500">
+            후보지
+        </button>
+        <button id="mobTabTimeline" onclick="switchMobileTab('timeline')" class="py-2.5 border-b-2 border-sky-500 text-sky-900 bg-sky-50/50">
+            ✈️ 일정표
+        </button>
+        <button id="mobTabMap" onclick="switchMobileTab('map')" class="py-2.5 border-b-2 border-transparent text-sky-500">
+            구글 지도
+        </button>
+    </nav>
+
+    <!-- ================= 메인 3단 스플릿 워크스페이스 ================= -->
+    <main class="flex-1 flex overflow-hidden relative">
+
+        <!-- [1] 좌측 패널: 후보지 보관함 -->
+        <aside id="panelCandidates" class="hidden lg:flex flex-col w-full lg:w-72 xl:w-80 bg-white/90 border-r border-sky-200 shrink-0 overflow-hidden">
+            <div class="px-3.5 py-2.5 border-b border-sky-200 bg-sky-50/60 flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-sky-950">후보지 보관함</span>
+                    <span id="candidateCountBadge" class="text-[11px] font-bold bg-white border border-sky-300 text-sky-700 px-1.5 py-0.2">0</span>
+                </div>
+                <button onclick="toggleBulkParser()" class="text-[11px] font-bold bg-white hover:bg-sky-100 border border-sky-300 text-sky-800 px-2 py-1 transition-colors">
+                    + 복붙 일괄추가
+                </button>
+            </div>
+
+            <!-- 복붙 일괄 파서 박스 (토글) -->
+            <div id="bulkParserBox" class="hidden p-3 bg-sky-50 border-b border-sky-200 space-y-2">
+                <p class="text-[11px] text-sky-700 leading-snug">
+                    블로그·메모·카톡에서 장소 이름을 줄바꿈이나 쉼표(,)로 붙여넣으면 카테고리를 자동 분류해 담아줍니다.
+                </p>
+                <textarea id="bulkParserInput" rows="3" placeholder="예: 성산일출봉, 협재 해수욕장&#10;애월 카페거리, 동문시장" class="w-full p-2 text-xs bg-white border border-sky-300 focus:border-sky-500 focus:outline-none resize-none"></textarea>
+                <div class="flex justify-end gap-1.5">
+                    <button onclick="toggleBulkParser()" class="text-[11px] px-2.5 py-1 border border-sky-200 bg-white text-sky-600 hover:bg-sky-50">취소</button>
+                    <button onclick="parseBulkPlaces()" class="text-[11px] px-2.5 py-1 border border-sky-600 bg-sky-500 text-white font-bold hover:bg-sky-600">자동 추출 추가</button>
+                </div>
+            </div>
+
+            <!-- 빠른 수동 입력 폼 -->
+            <form onsubmit="addManualCandidate(event)" class="p-3 border-b border-sky-100 flex gap-1.5 bg-white">
+                <input id="manualPlaceName" type="text" placeholder="가고 싶은 장소 입력..." required class="flex-1 px-2.5 py-1.5 text-xs bg-sky-50/40 border border-sky-200 focus:border-sky-500 focus:bg-white focus:outline-none">
+                <select id="manualPlaceCategory" class="px-1.5 py-1.5 text-xs bg-white border border-sky-200 text-sky-800 focus:border-sky-500 focus:outline-none">
+                    <option value="명소">명소</option>
+                    <option value="식당">식당</option>
+                    <option value="카페">카페</option>
+                    <option value="숙소">숙소</option>
+                    <option value="이동">이동</option>
+                </select>
+                <button type="submit" class="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold border border-sky-600 shrink-0">추가</button>
+            </form>
+
+            <!-- 후보지 목록 -->
+            <div id="candidateList" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+        </aside>
+
+        <!-- [2] 중앙 패널: 일자별 타임라인 -->
+        <section id="panelTimeline" class="flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
+            <!-- 날짜 탭 바 -->
+            <div class="bg-white/90 border-b border-sky-200 px-3 pt-2 flex items-center gap-1 overflow-x-auto shrink-0">
+                <div id="dayTabsContainer" class="flex items-center gap-1"></div>
+                <button onclick="addNewDay()" class="px-2.5 py-1.5 mb-1 text-xs font-bold text-sky-600 hover:text-sky-900 hover:bg-sky-50 border border-dashed border-sky-300 shrink-0 transition-colors">
+                    + 일차 추가
+                </button>
+            </div>
+
+            <!-- 일차 컨트롤 바 (출발시간 & 동선 최적화) -->
+            <div class="bg-white/80 backdrop-blur-sm border-b border-sky-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="font-bold text-sky-800">출발 시간</span>
+                    <input id="dayStartTimeInput" type="time" onchange="updateDayStartTime(this.value)" class="bg-white border border-sky-300 px-2 py-1 text-xs font-bold text-sky-950 focus:border-sky-500 focus:outline-none">
+                    <span id="daySummaryText" class="text-[11px] text-sky-600 hidden sm:inline"></span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="optimizeCurrentDayRoute()" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-bold px-2.5 py-1 transition-colors flex items-center gap-1" title="첫 장소를 기준으로 가장 가까운 순서대로 재배열">
+                        <span class="text-[11px]">✈️</span><span>최단 동선 정렬</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 모바일 전용 경비 요약 바 -->
+            <div class="lg:hidden bg-sky-50/90 border-b border-sky-200 px-3.5 py-1.5 flex items-center justify-between text-[11px] shrink-0">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-sky-700 font-medium">인원</span>
+                    <button onclick="updateTravelerCount(-1)" class="w-5 h-5 bg-white border border-sky-300 font-bold text-sky-900">-</button>
+                    <span id="mobileTravelerCount" class="font-bold text-sky-950 px-1">2</span>
+                    <button onclick="updateTravelerCount(1)" class="w-5 h-5 bg-white border border-sky-300 font-bold text-sky-900">+</button>
+                </div>
+                <div class="text-sky-800">
+                    총 <strong id="mobileTotalCost">0원</strong> · 1인 <strong id="mobilePerPersonCost" class="text-sky-600">0원</strong>
+                </div>
+            </div>
+
+            <!-- 타임라인 리스트 -->
+            <div id="timelineContainer" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2"></div>
+        </section>
+
+        <!-- [3] 우측 패널: 구글 지도(Google Maps) 연동 -->
+        <aside id="panelMap" class="hidden lg:flex flex-col w-full lg:w-[36%] xl:w-[38%] bg-white border-l border-sky-200 shrink-0 overflow-hidden">
+            <!-- 구글 지도 검색바 & 전체 동선 버튼 -->
+            <div class="p-2.5 border-b border-sky-200 bg-sky-50/70 space-y-2 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-sky-950 flex items-center gap-1">
+                        <span>🗺️</span><span>구글 지도 연동</span>
+                    </span>
+                    <button onclick="openFullDayGoogleMapsRoute()" class="text-[11px] font-bold bg-white hover:bg-sky-100 border border-sky-300 text-sky-800 px-2 py-1 transition-colors">
+                        전체 동선 열기 ↗
+                    </button>
+                </div>
+                <form onsubmit="searchPlaceOnGoogleMap(event)" class="flex gap-1.5">
+                    <input id="mapSearchInput" type="text" placeholder="구글 지도에서 장소 검색 (예: 오설록, 성수동 카페)" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-sky-300 focus:border-sky-500 focus:outline-none">
+                    <button type="submit" class="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold border border-sky-600 shrink-0">검색</button>
+                </form>
+                <!-- 검색된 장소 즉시 추가 바 -->
+                <div id="searchedPlaceBar" class="hidden items-center justify-between gap-2 bg-white border border-sky-300 px-2.5 py-1.5 text-xs">
+                    <span id="searchedPlaceLabel" class="font-bold text-sky-950 truncate"></span>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="addSearchedPlace('timeline')" class="px-2 py-0.5 bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px]">+ 일정 추가</button>
+                        <button onclick="addSearchedPlace('candidate')" class="px-2 py-0.5 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 font-bold text-[11px]">+ 보관함</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 현재 표시 중인 위치/경로 안내 배너 -->
+            <div id="mapStatusBanner" class="px-3 py-1.5 bg-white border-b border-sky-100 text-[11px] text-sky-600 flex items-center justify-between shrink-0">
+                <span id="mapFocusText" class="truncate">장소를 클릭하면 구글 지도가 해당 위치로 이동합니다.</span>
+                <a id="mapExternalLink" href="https://maps.google.com" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:text-sky-900 font-bold underline shrink-0 ml-2">크게 보기 ↗</a>
+            </div>
+
+            <!-- 구글 지도 iframe -->
+            <div class="flex-1 relative bg-sky-50">
+                <iframe
+                    id="googleMapFrame"
+                    title="구글 지도"
+                    class="w-full h-full border-0"
+                    loading="lazy"
+                    referrerpolicy="no-referrer-when-downgrade"
+                    src="https://maps.google.com/maps?q=제주국제공항&hl=ko&z=13&output=embed"
+                ></iframe>
+            </div>
+        </aside>
+    </main>
+
+    <!-- ================= 스마트폰용 날짜별 일정 사진 저장 모달 ================= -->
+    <div id="exportModal" class="fixed inset-0 bg-sky-950/45 backdrop-blur-[1px] z-50 hidden items-center justify-center p-3 sm:p-4">
+        <div class="bg-white border-2 border-sky-400 shadow-sharp max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-4 py-3 border-b border-sky-200 bg-sky-50/70 flex items-center justify-between shrink-0">
+                <h3 class="font-bold text-sm text-sky-950 flex items-center gap-1.5">
+                    <span>📱</span><span>스마트폰용 날짜별 일정 사진 저장</span>
+                </h3>
+                <button onclick="closeExportModal()" class="text-sky-500 hover:text-sky-900 text-sm font-bold px-1">✕</button>
+            </div>
+
+            <!-- 날짜 선택 탭 -->
+            <div id="exportDayTabs" class="px-4 py-2 border-b border-sky-100 bg-white flex items-center gap-1.5 overflow-x-auto shrink-0"></div>
+
+            <!-- 캔버스 미리보기 영역 -->
+            <div class="flex-1 overflow-y-auto p-4 bg-sky-50/60 flex flex-col items-center justify-start">
+                <canvas id="exportCanvas" class="w-full max-w-[300px] border border-sky-300 shadow-sharp-sm bg-white"></canvas>
+                <p class="text-[11px] text-sky-600 mt-2.5">고해상도 스마트폰 세로 이미지(1080px)로 저장됩니다.</p>
+            </div>
+
+            <!-- 하단 저장 버튼 -->
+            <div class="px-4 py-3 border-t border-sky-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                <button onclick="downloadAllDaysImages()" class="bg-white hover:bg-sky-50 border border-sky-300 text-sky-800 text-xs font-bold px-3 py-2 transition-colors">
+                    전체 날짜 한 번에 저장
+                </button>
+                <button onclick="downloadSelectedDayImage()" class="bg-sky-500 hover:bg-sky-600 border border-sky-600 text-white text-xs font-bold px-4 py-2 shadow-sharp-sm transition-colors">
+                    선택한 날짜 PNG 저장
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 현재 여행 삭제 확인 모달 ================= -->
+    <div id="deleteTripModal" class="fixed inset-0 bg-sky-950/45 backdrop-blur-[1px] z-50 hidden items-center justify-center p-4">
+        <div class="bg-white border-2 border-sky-400 shadow-sharp max-w-sm w-full p-4 space-y-3">
+            <h3 class="font-bold text-sm text-sky-950">이 여행을 삭제할까요?</h3>
+            <p id="deleteTripModalDesc" class="text-xs text-sky-700 leading-relaxed">
+                선택한 여행 일정이 목록에서 영구 삭제됩니다.
+            </p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeDeleteTripModal()" class="px-3 py-1.5 text-xs font-bold border border-sky-300 text-sky-700 hover:bg-sky-50">취소</button>
+                <button onclick="confirmDeleteTrip()" class="px-3 py-1.5 text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white border border-rose-600">삭제 실행</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 초기화 확인 모달 (confirm 대체) ================= -->
+    <div id="resetModal" class="fixed inset-0 bg-sky-950/45 backdrop-blur-[1px] z-50 hidden items-center justify-center p-4">
+        <div class="bg-white border-2 border-sky-400 shadow-sharp max-w-sm w-full p-4 space-y-3">
+            <h3 class="font-bold text-sm text-sky-950">현재 여행 내용을 초기화할까요?</h3>
+            <p class="text-xs text-sky-700 leading-relaxed">
+                현재 선택된 여행의 후보지와 일자별 일정이 비워집니다.
+            </p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeResetModal()" class="px-3 py-1.5 text-xs font-bold border border-sky-300 text-sky-700 hover:bg-sky-50">취소</button>
+                <button onclick="confirmReset()" class="px-3 py-1.5 text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white border border-rose-600">초기화 실행</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 토스트 알림 (alert 대체) ================= -->
+    <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-sky-950 text-white text-xs font-medium px-4 py-2.5 border border-sky-400 shadow-sharp hidden z-50 max-w-[90vw] text-center"></div>
+
+    <!-- ================= 메인 애플리케이션 스크립트 ================= -->
+    <script>
+        /**
+         * ==========================================
+         * 1. 여행별 로컬 저장소(Multi-Trip) & URL 링크 공유 관리
+         * ==========================================
+         */
+        const STORAGE_KEY = 'skygrid_trips_store_v1';
+
+        function createBlankTrip(title = '') {
+            return {
+                id: 'trip-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                title: title,
+                travelerCount: 2,
+                activeDayId: 'day-1',
+                updatedAt: Date.now(),
+                candidates: [],
+                days: [
+                    {
+                        id: 'day-1',
+                        label: 'Day 1',
+                        startTime: '10:00',
+                        items: []
+                    }
+                ]
+            };
+        }
+
+        function createStarterTrip() {
+            return {
+                id: 'trip-default',
+                title: '',
+                travelerCount: 2,
+                activeDayId: 'day-1',
+                updatedAt: Date.now(),
+                candidates: [
+                    { id: 'c-1', name: '오설록 티뮤지엄', category: '카페', duration: 60, cost: 18000, memo: '녹차 아이스크림 필수', lat: 33.3059, lng: 126.2894 },
+                    { id: 'c-2', name: '협재 해수욕장', category: '명소', duration: 90, cost: 0, memo: '노을 시간대 추천', lat: 33.3943, lng: 126.2397 },
+                    { id: 'c-3', name: '동문재래시장', category: '식당', duration: 60, cost: 35000, memo: '야시장 먹거리 포장', lat: 33.5121, lng: 126.5282 }
+                ],
+                days: [
+                    {
+                        id: 'day-1',
+                        label: 'Day 1',
+                        startTime: '10:00',
+                        items: [
+                            { id: 'i-1', name: '제주국제공항', category: '이동', duration: 40, cost: 0, memo: '렌터카 셔틀 탑승 (5번 게이트)', lat: 33.5066, lng: 126.4929 },
+                            { id: 'i-2', name: '우진해장국', category: '식당', duration: 60, cost: 22000, memo: '고사리 육개장, 대기표 먼저 뽑기', lat: 33.5115, lng: 126.5200 },
+                            { id: 'i-3', name: '애월 카페거리', category: '카페', duration: 90, cost: 16000, memo: '바다 뷰 산책 및 커피', lat: 33.4628, lng: 126.3095 }
+                        ]
+                    },
+                    {
+                        id: 'day-2',
+                        label: 'Day 2',
+                        startTime: '09:30',
+                        items: [
+                            { id: 'i-4', name: '성산일출봉', category: '명소', duration: 90, cost: 10000, memo: '편한 운동화 필수', lat: 33.4581, lng: 126.9425 },
+                            { id: 'i-5', name: '섭지코지', category: '명소', duration: 70, cost: 0, memo: '해안 산책로 사진 찍기', lat: 33.4241, lng: 126.9298 }
+                        ]
+                    }
+                ]
+            };
+        }
+
+        let store = {
+            currentTripId: 'trip-default',
+            trips: {}
+        };
+        let state = createStarterTrip();
+        let draggedItemId = null;
+        let lastSearchedPlace = '';
+        let exportSelectedDayId = null;
+        let toastTimer = null;
+
+        function loadStoreFromLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.trips && Object.keys(parsed.trips).length > 0) {
+                        store = parsed;
+                        if (!store.trips[store.currentTripId]) {
+                            store.currentTripId = Object.keys(store.trips)[0];
+                        }
+                        state = store.trips[store.currentTripId];
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('저장 데이터 로드 실패:', e);
+            }
+            const starter = createStarterTrip();
+            store = {
+                currentTripId: starter.id,
+                trips: { [starter.id]: starter }
+            };
+            state = starter;
+            saveState();
+        }
+
+        function saveState() {
+            state.updatedAt = Date.now();
+            store.trips[state.id] = state;
+            store.currentTripId = state.id;
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+            } catch (e) {
+                console.warn('로컬 저장 실패:', e);
+            }
+            renderTripSelector();
+        }
+
+        function renderTripSelector() {
+            const select = document.getElementById('tripSelector');
+            const delBtn = document.getElementById('deleteTripBtn');
+            if (!select) return;
+
+            const tripList = Object.values(store.trips).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            select.innerHTML = tripList.map((t, idx) => {
+                const displayName = (t.title && t.title.trim()) ? t.title.trim() : `여행 #${tripList.length - idx}`;
+                return `<option value="${escapeHtml(t.id)}" ${t.id === state.id ? 'selected' : ''}>${escapeHtml(displayName)}</option>`;
+            }).join('');
+
+            if (delBtn) {
+                const canDelete = tripList.length > 1;
+                delBtn.disabled = !canDelete;
+                delBtn.classList.toggle('opacity-40', !canDelete);
+                delBtn.classList.toggle('cursor-not-allowed', !canDelete);
+            }
+        }
+
+        function switchTrip(tripId) {
+            if (!store.trips[tripId]) return;
+            store.currentTripId = tripId;
+            state = store.trips[tripId];
+            saveState();
+            renderAll(true);
+            syncMapToActiveDay();
+            const label = state.title && state.title.trim() ? `'${state.title}'` : '선택한 여행';
+            showToast(`✈️ ${label} 일정을 불러왔습니다.`);
+        }
+
+        function createNewTrip() {
+            const tripCount = Object.keys(store.trips).length + 1;
+            const newTrip = createBlankTrip('');
+            store.trips[newTrip.id] = newTrip;
+            store.currentTripId = newTrip.id;
+            state = newTrip;
+            saveState();
+            renderAll(true);
+            syncMapToActiveDay();
+            const titleInput = document.getElementById('tripTitleInput');
+            if (titleInput) titleInput.focus();
+            showToast(`✈️ 새 여행(${tripCount}번째)이 생성되었습니다. 제목을 입력해 보세요!`);
+        }
+
+        function openDeleteTripModal() {
+            if (Object.keys(store.trips).length <= 1) {
+                showToast('최소 1개의 여행은 유지되어야 합니다.');
+                return;
+            }
+            const desc = document.getElementById('deleteTripModalDesc');
+            const titleText = state.title && state.title.trim() ? `'${state.title}'` : '현재 선택된 여행';
+            if (desc) {
+                desc.textContent = `${titleText} 일정이 목록에서 삭제됩니다.`;
+            }
+            const modal = document.getElementById('deleteTripModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeleteTripModal() {
+            const modal = document.getElementById('deleteTripModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmDeleteTrip() {
+            const ids = Object.keys(store.trips);
+            if (ids.length <= 1) {
+                closeDeleteTripModal();
+                return;
+            }
+            delete store.trips[state.id];
+            const nextId = Object.keys(store.trips)[0];
+            store.currentTripId = nextId;
+            state = store.trips[nextId];
+            closeDeleteTripModal();
+            saveState();
+            renderAll(true);
+            syncMapToActiveDay();
+            showToast('여행이 삭제되었습니다.');
+        }
+
+        // 서버 없이 URL 해시(#trip=...)로 일정 압축 및 복원
+        function encodeTripToUrlHash(tripObj) {
+            const json = JSON.stringify(tripObj);
+            const bytes = new TextEncoder().encode(json);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodeTripFromUrlHash(encoded) {
+            let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+            while (base64.length % 4) base64 += '=';
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            const json = new TextDecoder().decode(bytes);
+            return JSON.parse(json);
+        }
+
+        function copyShareUrl() {
+            try {
+                const payload = encodeTripToUrlHash(state);
+                const baseUrl = window.location.href.split('#')[0];
+                const shareUrl = `${baseUrl}#trip=${payload}`;
+                copyTextFallback(shareUrl, '🔗 일정 공유 링크가 복사되었습니다! 친구에게 바로 보내보세요.');
+            } catch (e) {
+                showToast('공유 링크 생성에 실패했습니다.');
+            }
+        }
+
+        function checkIncomingSharedUrl() {
+            const hash = window.location.hash || '';
+            if (!hash.startsWith('#trip=')) return;
+            try {
+                const encoded = hash.slice(6);
+                const imported = decodeTripFromUrlHash(encoded);
+                if (imported && Array.isArray(imported.days) && imported.days.length > 0) {
+                    const importedTrip = {
+                        ...imported,
+                        id: 'trip-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        updatedAt: Date.now()
+                    };
+                    store.trips[importedTrip.id] = importedTrip;
+                    store.currentTripId = importedTrip.id;
+                    state = importedTrip;
+                    saveState();
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    showToast(`✈️ 공유받은 일정을 내 여행 목록에 불러왔습니다!`);
+                }
+            } catch (e) {
+                console.warn('공유 링크 파싱 실패:', e);
+            }
+        }
+
+        function copyTextFallback(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('복사에 실패했습니다.');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function copyShareCode() {
+            if (!activeShareCode) return;
+            copyTextFallback(activeShareCode, `📋 공유 코드 '${activeShareCode}'가 복사되었습니다!`);
+        }
+
+        function copyUserId() {
+            if (!currentUser) return;
+            copyTextFallback(currentUser.uid, '📋 내 사용자 ID가 복사되었습니다.');
+        }
+
+        /**
+         * ==========================================
+         * 2. 유틸리티 함수 (시간·거리·카테고리·토스트)
+         * ==========================================
+         */
+        function getActiveDay() {
+            let day = state.days.find(d => d.id === state.activeDayId);
+            if (!day && state.days.length > 0) {
+                day = state.days[0];
+                state.activeDayId = day.id;
+            }
+            return day;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message) {
+            const box = document.getElementById('toastBox');
+            if (!box) return;
+            box.textContent = message;
+            box.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 2600);
+        }
+
+        function timeToMinutes(timeStr) {
+            if (!timeStr || !timeStr.includes(':')) return 600;
+            const [h, m] = timeStr.split(':').map(Number);
+            return (isNaN(h) ? 10 : h) * 60 + (isNaN(m) ? 0 : m);
+        }
+
+        function minutesToTime(totalMin) {
+            const normalized = ((totalMin % 1440) + 1440) % 1440;
+            const h = Math.floor(normalized / 60);
+            const m = normalized % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        function getDistanceKm(lat1, lng1, lat2, lng2) {
+            if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) return 6;
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLng = (lng2 - lng1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function estimateTravelMinutes(itemA, itemB) {
+            if (!itemA || !itemB) return 15;
+            if (itemA.lat != null && itemB.lat != null) {
+                const dist = getDistanceKm(itemA.lat, itemA.lng, itemB.lat, itemB.lng);
+                return Math.max(10, Math.min(90, Math.round((dist / 35) * 60 + 5)));
+            }
+            return 20;
+        }
+
+        function detectCategory(name) {
+            const lower = name.toLowerCase();
+            if (/(카페|커피|베이커리|디저트|티뮤지엄|빵|차|스타벅스)/.test(lower)) return '카페';
+            if (/(식당|맛집|국수|해장국|고기|횟집|시장|초밥|라멘|갈비|국밥|파스타|피자|치킨|버거)/.test(lower)) return '식당';
+            if (/(호텔|리조트|펜션|숙소|게스트하우스|에어비앤비|모텔|스테이)/.test(lower)) return '숙소';
+            if (/(공항|역|터미널|항구|렌터카|주차장)/.test(lower)) return '이동';
+            return '명소';
+        }
+
+        function getCategoryBadgeClass(cat) {
+            switch (cat) {
+                case '식당': return 'bg-amber-50 text-amber-800 border-amber-300';
+                case '카페': return 'bg-sky-50 text-sky-800 border-sky-300';
+                case '숙소': return 'bg-indigo-50 text-indigo-800 border-indigo-300';
+                case '이동': return 'bg-slate-100 text-slate-700 border-slate-300';
+                default: return 'bg-cyan-50 text-cyan-800 border-cyan-300';
+            }
+        }
+
+        function findPlaceById(id) {
+            const c = state.candidates.find(item => item.id === id);
+            if (c) return c;
+            for (const day of state.days) {
+                const found = day.items.find(item => item.id === id);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        /**
+         * ==========================================
+         * 3. 구글 지도(Google Maps) 연동
+         * ==========================================
+         */
+        function updateGoogleMap(query, labelText) {
+            const frame = document.getElementById('googleMapFrame');
+            const focusText = document.getElementById('mapFocusText');
+            const extLink = document.getElementById('mapExternalLink');
+            if (!frame || !query) return;
+
+            const encoded = encodeURIComponent(query);
+            frame.src = `https://maps.google.com/maps?q=${encoded}&hl=ko&z=14&output=embed`;
+            if (focusText) focusText.textContent = labelText || `📍 ${query}`;
+            if (extLink) extLink.href = `https://www.google.com/maps/search/?api=1&query=${encoded}`;
+        }
+
+        function syncMapToActiveDay() {
+            const day = getActiveDay();
+            if (day && day.items.length > 0) {
+                updateGoogleMap(day.items[0].name, `📍 ${day.label} 첫 일정: ${day.items[0].name}`);
+            } else if (state.candidates.length > 0) {
+                updateGoogleMap(state.candidates[0].name, `📍 후보지: ${state.candidates[0].name}`);
+            }
+        }
+
+        function focusPlaceById(id) {
+            const place = findPlaceById(id);
+            if (!place) return;
+            updateGoogleMap(place.name, `📍 ${place.name} (${place.category})`);
+            if (window.innerWidth < 1024) {
+                switchMobileTab('map');
+            }
+        }
+
+        function showRouteByIndex(index) {
+            const day = getActiveDay();
+            if (!day || !day.items[index] || !day.items[index + 1]) return;
+            const from = day.items[index].name;
+            const to = day.items[index + 1].name;
+            const frame = document.getElementById('googleMapFrame');
+            const focusText = document.getElementById('mapFocusText');
+            const extLink = document.getElementById('mapExternalLink');
+
+            frame.src = `https://maps.google.com/maps?saddr=${encodeURIComponent(from)}&daddr=${encodeURIComponent(to)}&hl=ko&output=embed`;
+            if (focusText) focusText.textContent = `✈️ 구간 경로: ${from} → ${to}`;
+            if (extLink) extLink.href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`;
+
+            if (window.innerWidth < 1024) {
+                switchMobileTab('map');
+            }
+        }
+
+        function searchPlaceOnGoogleMap(e) {
+            e.preventDefault();
+            const input = document.getElementById('mapSearchInput');
+            const q = input.value.trim();
+            if (!q) return;
+
+            lastSearchedPlace = q;
+            updateGoogleMap(q, `🔍 검색 결과: ${q}`);
+
+            const bar = document.getElementById('searchedPlaceBar');
+            const label = document.getElementById('searchedPlaceLabel');
+            if (bar && label) {
+                label.textContent = q;
+                bar.classList.remove('hidden');
+                bar.classList.add('flex');
+            }
+        }
+
+        function addSearchedPlace(target) {
+            if (!lastSearchedPlace) return;
+            const newItem = {
+                id: 'p-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                name: lastSearchedPlace,
+                category: detectCategory(lastSearchedPlace),
+                duration: 60,
+                cost: 0,
+                memo: ''
+            };
+
+            if (target === 'timeline') {
+                const day = getActiveDay();
+                if (day) {
+                    day.items.push(newItem);
+                    showToast(`✈️ '${lastSearchedPlace}'을(를) ${day.label} 일정에 추가했습니다.`);
+                }
+            } else {
+                state.candidates.unshift(newItem);
+                showToast(`'${lastSearchedPlace}'을(를) 후보지 보관함에 담았습니다.`);
+            }
+
+            document.getElementById('mapSearchInput').value = '';
+            const bar = document.getElementById('searchedPlaceBar');
+            bar.classList.add('hidden');
+            bar.classList.remove('flex');
+            lastSearchedPlace = '';
+            renderAll();
+        }
+
+        function openFullDayGoogleMapsRoute() {
+            const day = getActiveDay();
+            if (!day || day.items.length === 0) {
+                showToast('현재 일차에 등록된 장소가 없습니다.');
+                return;
+            }
+            if (day.items.length === 1) {
+                const q = encodeURIComponent(day.items[0].name);
+                window.open(`https://www.google.com/maps/search/?api=1&query=${q}`, '_blank', 'noopener');
+                return;
+            }
+            const origin = encodeURIComponent(day.items[0].name);
+            const destination = encodeURIComponent(day.items[day.items.length - 1].name);
+            const waypoints = day.items.slice(1, -1).map(i => encodeURIComponent(i.name)).join('|');
+            let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}`;
+            if (waypoints) url += `&waypoints=${waypoints}`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        /**
+         * ==========================================
+         * 4. 렌더링 로직 (후보지 / 날짜 탭 / 타임라인 / 경비)
+         * ==========================================
+         */
+        function renderAll(skipSave = false) {
+            const titleEl = document.getElementById('tripTitleInput');
+            if (titleEl && document.activeElement !== titleEl) {
+                titleEl.value = state.title || '';
+            }
+            renderTripSelector();
+            renderCandidates();
+            renderDayTabs();
+            renderTimeline();
+            renderCostSummary();
+            if (!skipSave) {
+                saveState();
+            }
+        }
+
+        function renderCandidates() {
+            const container = document.getElementById('candidateList');
+            const badge = document.getElementById('candidateCountBadge');
+            if (!container) return;
+
+            if (badge) badge.textContent = state.candidates.length;
+
+            if (state.candidates.length === 0) {
+                container.innerHTML = `
+                    <div class="border border-dashed border-sky-200 p-5 text-center text-xs text-sky-400 space-y-1">
+                        <p>보관함이 비어 있습니다.</p>
+                        <p class="text-[11px]">위 입력창이나 복붙 추가를 이용해 보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = state.candidates.map(item => `
+                <div class="bg-white border border-sky-200 hover:border-sky-400 p-2.5 shadow-sharp-sm transition-colors group">
+                    <div class="flex items-start justify-between gap-2">
+                        <button onclick="focusPlaceById('${item.id}')" class="text-left min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 mb-1">
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 border ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
+                                <span class="text-[11px] text-sky-500">${item.duration}분</span>
+                            </div>
+                            <div class="text-xs font-bold text-sky-950 group-hover:text-sky-600 truncate">${escapeHtml(item.name)}</div>
+                            ${item.memo ? `<div class="text-[11px] text-sky-500 truncate mt-0.5">${escapeHtml(item.memo)}</div>` : ''}
+                        </button>
+                        <div class="flex flex-col gap-1 shrink-0">
+                            <button onclick="moveCandidateToActiveDay('${item.id}')" class="px-2 py-1 bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold border border-sky-600" title="현재 일차 일정으로 넣기">
+                                + 일정
+                            </button>
+                            <button onclick="deleteCandidate('${item.id}')" class="px-2 py-0.5 bg-white hover:bg-rose-50 text-sky-400 hover:text-rose-500 text-[10px] border border-sky-200" title="삭제">
+                                삭제
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderDayTabs() {
+            const container = document.getElementById('dayTabsContainer');
+            if (!container) return;
+
+            container.innerHTML = state.days.map(day => {
+                const isActive = day.id === state.activeDayId;
+                return `
+                    <div class="flex items-center shrink-0 ${isActive ? 'bg-sky-500 text-white border border-sky-600 border-b-0' : 'bg-sky-50/70 text-sky-700 hover:bg-sky-100 border border-sky-200 border-b-0'}">
+                        <button onclick="selectDay('${day.id}')" class="px-3 py-1.5 text-xs font-bold flex items-center gap-1">
+                            ${isActive ? '<span class="text-[10px]">✈️</span>' : ''}
+                            <span>${escapeHtml(day.label)}</span>
+                            <span class="text-[10px] opacity-80">(${day.items.length})</span>
+                        </button>
+                        ${state.days.length > 1 ? `
+                            <button onclick="deleteDay('${day.id}', event)" class="pr-2 pl-0.5 py-1.5 text-[10px] opacity-60 hover:opacity-100" title="일차 삭제">✕</button>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTimeline() {
+            const container = document.getElementById('timelineContainer');
+            const startInput = document.getElementById('dayStartTimeInput');
+            const summaryText = document.getElementById('daySummaryText');
+            const day = getActiveDay();
+            if (!container || !day) return;
+
+            if (startInput) startInput.value = day.startTime || '10:00';
+
+            if (day.items.length === 0) {
+                if (summaryText) summaryText.textContent = '등록된 장소 0곳';
+                container.innerHTML = `
+                    <div class="bg-white/90 border border-dashed border-sky-300 p-8 text-center space-y-2">
+                        <div class="text-lg">✈️</div>
+                        <p class="text-xs font-bold text-sky-900">${escapeHtml(day.label)} 일정이 비어 있습니다.</p>
+                        <p class="text-[11px] text-sky-500">좌측 후보지 보관함에서 <strong>+ 일정</strong>을 누르거나 구글 지도에서 장소를 검색해 추가해 보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let currentMin = timeToMinutes(day.startTime || '10:00');
+            let html = '';
+
+            day.items.forEach((item, idx) => {
+                const startStr = minutesToTime(currentMin);
+                const duration = Math.max(5, Number(item.duration) || 60);
+                const endStr = minutesToTime(currentMin + duration);
+                currentMin += duration;
+
+                html += `
+                    <div
+                        draggable="true"
+                        ondragstart="handleDragStart(event, '${item.id}')"
+                        ondragover="handleDragOver(event)"
+                        ondragleave="handleDragLeave(event)"
+                        ondrop="handleDrop(event, '${item.id}')"
+                        ondragend="handleDragEnd(event)"
+                        class="bg-white border border-sky-300 hover:border-sky-500 p-3 shadow-sharp-sm transition-colors"
+                    >
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                                <!-- 순번 및 시간 배지 -->
+                                <div class="flex flex-col items-center shrink-0">
+                                    <span class="w-6 h-6 bg-sky-500 text-white text-xs font-bold flex items-center justify-center border border-sky-600">${idx + 1}</span>
+                                    <span class="text-[10px] font-bold text-sky-700 mt-1">${startStr}</span>
+                                    <span class="text-[9px] text-sky-400">~${endStr}</span>
+                                </div>
+
+                                <!-- 장소 정보 -->
+                                <div class="min-w-0 flex-1 space-y-1.5">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="text-[10px] font-bold px-1.5 py-0.5 border ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
+                                        <button onclick="focusPlaceById('${item.id}')" class="text-sm font-bold text-sky-950 hover:text-sky-600 text-left truncate" title="구글 지도에서 위치 보기">
+                                            ${escapeHtml(item.name)}
+                                        </button>
+                                    </div>
+
+                                    <!-- 체류시간 & 비용 입력 -->
+                                    <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                        <label class="flex items-center gap-1 bg-sky-50/70 border border-sky-200 px-1.5 py-0.5 text-sky-700">
+                                            <span>체류</span>
+                                            <input
+                                                type="number"
+                                                min="5"
+                                                step="5"
+                                                value="${duration}"
+                                                onchange="updateItemField('${item.id}', 'duration', this.value)"
+                                                class="w-11 bg-white border border-sky-200 px-1 text-center font-bold text-sky-950 focus:outline-none focus:border-sky-500"
+                                            >
+                                            <span>분</span>
+                                        </label>
+
+                                        <label class="flex items-center gap-1 bg-sky-50/70 border border-sky-200 px-1.5 py-0.5 text-sky-700">
+                                            <span>비용</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="1000"
+                                                value="${Number(item.cost) || 0}"
+                                                onchange="updateItemField('${item.id}', 'cost', this.value)"
+                                                class="w-20 bg-white border border-sky-200 px-1 text-right font-bold text-sky-950 focus:outline-none focus:border-sky-500"
+                                            >
+                                            <span>원</span>
+                                        </label>
+                                    </div>
+
+                                    <!-- 메모 입력 -->
+                                    <input
+                                        type="text"
+                                        value="${escapeHtml(item.memo || '')}"
+                                        placeholder="메모 (예약 시간, 추천 메뉴, 주차 팁 등)"
+                                        onchange="updateItemField('${item.id}', 'memo', this.value)"
+                                        class="w-full text-[11px] bg-sky-50/30 hover:bg-sky-50/70 focus:bg-white border border-transparent hover:border-sky-200 focus:border-sky-400 px-1.5 py-1 text-sky-800 placeholder-sky-300 focus:outline-none"
+                                    >
+                                </div>
+                            </div>
+
+                            <!-- 순서 이동 & 보관함 복귀 버튼 -->
+                            <div class="flex flex-col gap-1 shrink-0">
+                                <div class="flex gap-0.5">
+                                    <button onclick="moveTimelineItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="w-6 h-6 text-[10px] border border-sky-200 bg-white hover:bg-sky-50 disabled:opacity-30 text-sky-700 font-bold" title="위로">▲</button>
+                                    <button onclick="moveTimelineItem(${idx}, 1)" ${idx === day.items.length - 1 ? 'disabled' : ''} class="w-6 h-6 text-[10px] border border-sky-200 bg-white hover:bg-sky-50 disabled:opacity-30 text-sky-700 font-bold" title="아래로">▼</button>
+                                </div>
+                                <button onclick="moveItemBackToPool('${item.id}')" class="px-1.5 py-0.5 text-[10px] border border-sky-200 bg-white hover:bg-sky-50 text-sky-500 hover:text-sky-800" title="후보지 보관함으로 빼기">
+                                    빼기
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // 다음 장소와의 이동 커넥터
+                if (idx < day.items.length - 1) {
+                    const travelMin = estimateTravelMinutes(item, day.items[idx + 1]);
+                    currentMin += travelMin;
+                    html += `
+                        <div class="flex items-center justify-center py-0.5">
+                            <button onclick="showRouteByIndex(${idx})" class="bg-sky-50/90 hover:bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-[11px] text-sky-700 font-medium flex items-center gap-1.5 transition-colors">
+                                <span class="text-[10px]">✈️</span>
+                                <span>이동 약 ${travelMin}분</span>
+                                <span class="text-sky-400">·</span>
+                                <span class="text-sky-600 font-bold underline">경로 보기</span>
+                            </button>
+                        </div>
+                    `;
+                }
+            });
+
+            if (summaryText) {
+                summaryText.textContent = `장소 ${day.items.length}곳 · 종료 예정 ${minutesToTime(currentMin)}`;
+            }
+            container.innerHTML = html;
+        }
+
+        function renderCostSummary() {
+            let total = 0;
+            state.days.forEach(day => {
+                day.items.forEach(item => {
+                    total += Number(item.cost) || 0;
+                });
+            });
+            const count = Math.max(1, Number(state.travelerCount) || 1);
+            const perPerson = Math.round(total / count);
+
+            const fmt = (n) => n.toLocaleString('ko-KR') + '원';
+            const elTotal = document.getElementById('totalCostDisplay');
+            const elPer = document.getElementById('perPersonCostDisplay');
+            const elCount = document.getElementById('travelerCountDisplay');
+            const mobTotal = document.getElementById('mobileTotalCost');
+            const mobPer = document.getElementById('mobilePerPersonCost');
+            const mobCount = document.getElementById('mobileTravelerCount');
+
+            if (elTotal) elTotal.textContent = fmt(total);
+            if (elPer) elPer.textContent = fmt(perPerson);
+            if (elCount) elCount.textContent = count;
+            if (mobTotal) mobTotal.textContent = fmt(total);
+            if (mobPer) mobPer.textContent = fmt(perPerson);
+            if (mobCount) mobCount.textContent = count;
+        }
+
+        /**
+         * ==========================================
+         * 5. 사용자 인터랙션 핸들러
+         * ==========================================
+         */
+        function updateTripTitle(val) {
+            state.title = val;
+            saveState();
+        }
+
+        function updateTravelerCount(delta) {
+            state.travelerCount = Math.max(1, Math.min(30, (state.travelerCount || 1) + delta));
+            renderCostSummary();
+            saveState();
+        }
+
+        function switchMobileTab(tab) {
+            const pCand = document.getElementById('panelCandidates');
+            const pTime = document.getElementById('panelTimeline');
+            const pMap = document.getElementById('panelMap');
+            const bCand = document.getElementById('mobTabCandidates');
+            const bTime = document.getElementById('mobTabTimeline');
+            const bMap = document.getElementById('mobTabMap');
+
+            const panels = { candidates: pCand, timeline: pTime, map: pMap };
+            const btns = { candidates: bCand, timeline: bTime, map: bMap };
+
+            Object.keys(panels).forEach(key => {
+                if (key === tab) {
+                    panels[key].classList.remove('hidden');
+                    panels[key].classList.add('flex');
+                    btns[key].className = 'py-2.5 border-b-2 border-sky-500 text-sky-900 bg-sky-50/50';
+                } else {
+                    panels[key].classList.add('hidden');
+                    panels[key].classList.remove('flex');
+                    btns[key].className = 'py-2.5 border-b-2 border-transparent text-sky-500';
+                }
+            });
+        }
+
+        function toggleBulkParser() {
+            const box = document.getElementById('bulkParserBox');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('bulkParserInput').focus();
+            }
+        }
+
+        function parseBulkPlaces() {
+            const input = document.getElementById('bulkParserInput');
+            const raw = input.value.trim();
+            if (!raw) return;
+
+            const names = raw
+                .split(/[\n,\/]+/)
+                .map(s => s.replace(/^[-*•\d.)\s]+/, '').trim())
+                .filter(s => s.length > 0);
+
+            if (names.length === 0) return;
+
+            names.forEach((name, idx) => {
+                state.candidates.unshift({
+                    id: 'c-' + Date.now() + '-' + idx,
+                    name,
+                    category: detectCategory(name),
+                    duration: 60,
+                    cost: 0,
+                    memo: ''
+                });
+            });
+
+            input.value = '';
+            toggleBulkParser();
+            renderAll();
+            showToast(`✈️ ${names.length}곳을 후보지 보관함에 추가했습니다.`);
+        }
+
+        function addManualCandidate(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('manualPlaceName');
+            const catSelect = document.getElementById('manualPlaceCategory');
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            state.candidates.unshift({
+                id: 'c-' + Date.now(),
+                name,
+                category: catSelect.value,
+                duration: 60,
+                cost: 0,
+                memo: ''
+            });
+
+            nameInput.value = '';
+            renderAll();
+            updateGoogleMap(name, `📍 새 후보지: ${name}`);
+        }
+
+        function deleteCandidate(id) {
+            state.candidates = state.candidates.filter(c => c.id !== id);
+            renderAll();
+        }
+
+        function moveCandidateToActiveDay(id) {
+            const idx = state.candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            const [item] = state.candidates.splice(idx, 1);
+            const day = getActiveDay();
+            if (day) {
+                day.items.push(item);
+                renderAll();
+                updateGoogleMap(item.name, `📍 ${day.label} 추가: ${item.name}`);
+                showToast(`'${item.name}'을(를) ${day.label}에 추가했습니다.`);
+            }
+        }
+
+        function addNewDay() {
+            const nextNum = state.days.length + 1;
+            const newDay = {
+                id: 'day-' + Date.now(),
+                label: `Day ${nextNum}`,
+                startTime: '10:00',
+                items: []
+            };
+            state.days.push(newDay);
+            state.activeDayId = newDay.id;
+            renderAll();
+        }
+
+        function selectDay(dayId) {
+            state.activeDayId = dayId;
+            renderAll();
+            syncMapToActiveDay();
+        }
+
+        function deleteDay(dayId, e) {
+            if (e) e.stopPropagation();
+            if (state.days.length <= 1) return;
+            const target = state.days.find(d => d.id === dayId);
+            if (target && target.items.length > 0) {
+                state.candidates.unshift(...target.items);
+            }
+            state.days = state.days.filter(d => d.id !== dayId);
+            state.days.forEach((d, i) => {
+                d.label = `Day ${i + 1}`;
+            });
+            if (state.activeDayId === dayId) {
+                state.activeDayId = state.days[0].id;
+            }
+            renderAll();
+            syncMapToActiveDay();
+        }
+
+        function updateDayStartTime(val) {
+            const day = getActiveDay();
+            if (!day) return;
+            day.startTime = val || '10:00';
+            renderAll();
+        }
+
+        function updateItemField(id, field, value) {
+            const day = getActiveDay();
+            if (!day) return;
+            const item = day.items.find(i => i.id === id);
+            if (!item) return;
+
+            if (field === 'duration') {
+                item.duration = Math.max(5, parseInt(value, 10) || 60);
+            } else if (field === 'cost') {
+                item.cost = Math.max(0, parseInt(value, 10) || 0);
+            } else {
+                item[field] = value;
+            }
+            renderAll();
+        }
+
+        function moveTimelineItem(index, delta) {
+            const day = getActiveDay();
+            if (!day) return;
+            const targetIdx = index + delta;
+            if (targetIdx < 0 || targetIdx >= day.items.length) return;
+            const temp = day.items[index];
+            day.items[index] = day.items[targetIdx];
+            day.items[targetIdx] = temp;
+            renderAll();
+        }
+
+        function moveItemBackToPool(id) {
+            const day = getActiveDay();
+            if (!day) return;
+            const idx = day.items.findIndex(i => i.id === id);
+            if (idx === -1) return;
+            const [item] = day.items.splice(idx, 1);
+            state.candidates.unshift(item);
+            renderAll();
+            showToast(`'${item.name}'을(를) 후보지 보관함으로 옮겼습니다.`);
+        }
+
+        function optimizeCurrentDayRoute() {
+            const day = getActiveDay();
+            if (!day || day.items.length < 3) {
+                showToast('동선 최적화는 장소가 3곳 이상일 때 적용됩니다.');
+                return;
+            }
+            const remaining = [...day.items];
+            const sorted = [remaining.shift()];
+            while (remaining.length > 0) {
+                const last = sorted[sorted.length - 1];
+                let bestIdx = 0;
+                let bestDist = Infinity;
+                remaining.forEach((cand, idx) => {
+                    const dist = getDistanceKm(last.lat, last.lng, cand.lat, cand.lng);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestIdx = idx;
+                    }
+                });
+                sorted.push(remaining.splice(bestIdx, 1)[0]);
+            }
+            day.items = sorted;
+            renderAll();
+            showToast('✈️ 첫 장소를 기준으로 최단 동선 순서로 정렬했습니다!');
+        }
+
+        // 드래그 앤 드롭 핸들러
+        function handleDragStart(e, id) {
+            draggedItemId = id;
+            e.currentTarget.classList.add('dragging-card');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-over-card');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over-card');
+        }
+
+        function handleDrop(e, targetId) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over-card');
+            if (!draggedItemId || draggedItemId === targetId) return;
+
+            const day = getActiveDay();
+            if (!day) return;
+            const fromIdx = day.items.findIndex(i => i.id === draggedItemId);
+            const toIdx = day.items.findIndex(i => i.id === targetId);
+            if (fromIdx === -1 || toIdx === -1) return;
+
+            const [moved] = day.items.splice(fromIdx, 1);
+            day.items.splice(toIdx, 0, moved);
+            renderAll();
+        }
+
+        function handleDragEnd(e) {
+            e.currentTarget.classList.remove('dragging-card');
+            draggedItemId = null;
+        }
+
+        /**
+         * ==========================================
+         * 6. 텍스트 복사 & 초기화 모달
+         * ==========================================
+         */
+        function copyItineraryText() {
+            const title = state.title ? `✈️ ${state.title}\n\n` : '✈️ 여행 일정표\n\n';
+            let text = title;
+
+            state.days.forEach(day => {
+                text += `[${day.label}] (출발 ${day.startTime || '10:00'})\n`;
+                if (day.items.length === 0) {
+                    text += '  - 일정 없음\n\n';
+                    return;
+                }
+                let cur = timeToMinutes(day.startTime || '10:00');
+                day.items.forEach((item, idx) => {
+                    const start = minutesToTime(cur);
+                    const dur = Number(item.duration) || 60;
+                    const end = minutesToTime(cur + dur);
+                    cur += dur;
+                    text += `  ${idx + 1}. ${start}~${end} ${item.name} (${item.category})`;
+                    if (item.cost > 0) text += ` · ${Number(item.cost).toLocaleString()}원`;
+                    if (item.memo) text += ` - ${item.memo}`;
+                    text += '\n';
+                    if (idx < day.items.length - 1) {
+                        const travel = estimateTravelMinutes(item, day.items[idx + 1]);
+                        cur += travel;
+                    }
+                });
+                text += '\n';
+            });
+
+            copyTextFallback(text.trim(), '📋 전체 여행 일정이 클립보드에 복사되었습니다!');
+        }
+
+        function openResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmReset() {
+            const preservedId = state.id;
+            const preservedTitle = state.title;
+            state = createBlankTrip(preservedTitle);
+            state.id = preservedId;
+            closeResetModal();
+            renderAll();
+            syncMapToActiveDay();
+            showToast('현재 여행 일정이 초기화되었습니다.');
+        }
+
+        /**
+         * ==========================================
+         * 7. 스마트폰용 날짜별 일정 이미지(PNG) 생성 & 저장
+         * ==========================================
+         */
+        function openExportModal() {
+            const active = getActiveDay();
+            exportSelectedDayId = active ? active.id : state.days[0].id;
+            renderExportDayTabs();
+            drawDayImageToCanvas(exportSelectedDayId);
+
+            const modal = document.getElementById('exportModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeExportModal() {
+            const modal = document.getElementById('exportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderExportDayTabs() {
+            const container = document.getElementById('exportDayTabs');
+            if (!container) return;
+            container.innerHTML = state.days.map(day => {
+                const isSel = day.id === exportSelectedDayId;
+                return `
+                    <button onclick="selectExportDay('${day.id}')" class="px-3 py-1 text-xs font-bold border shrink-0 transition-colors ${isSel ? 'bg-sky-500 text-white border-sky-600' : 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'}">
+                        ${escapeHtml(day.label)}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectExportDay(dayId) {
+            exportSelectedDayId = dayId;
+            renderExportDayTabs();
+            drawDayImageToCanvas(dayId);
+        }
+
+        function drawDayImageToCanvas(dayId) {
+            const canvas = document.getElementById('exportCanvas');
+            const day = state.days.find(d => d.id === dayId);
+            if (!canvas || !day) return;
+
+            const W = 1080;
+            const headerH = 270;
+            const cardH = 185;
+            const connectorH = 56;
+            const footerH = 150;
+            const itemCount = Math.max(1, day.items.length);
+            const contentH = day.items.length > 0
+                ? itemCount * cardH + (itemCount - 1) * connectorH
+                : 240;
+            const H = Math.max(1450, headerH + contentH + footerH + 80);
+
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+
+            // 1. 하늘하늘색 모눈 배경
+            ctx.fillStyle = '#f4faff';
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+            ctx.lineWidth = 2;
+            for (let x = 0; x <= W; x += 48) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+            }
+            for (let y = 0; y <= H; y += 48) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+            }
+
+            // 2. 상단 헤더 박스
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(60, 60, W - 120, 175);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(60, 60, W - 120, 175);
+
+            // 상단 배지
+            ctx.fillStyle = '#0ea5e9';
+            ctx.fillRect(96, 94, 190, 44);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '700 24px "Inter", "Noto Sans KR", sans-serif';
+            ctx.fillText(`✈️ ${day.label.toUpperCase()}`, 116, 124);
+
+            // 출발 시간 표시
+            ctx.fillStyle = '#0284c7';
+            ctx.font = '600 24px "Inter", "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText(`출발 ${day.startTime || '10:00'}`, W - 96, 124);
+            ctx.textAlign = 'left';
+
+            // 여행 제목
+            ctx.fillStyle = '#0c4a6e';
+            ctx.font = '700 44px "Noto Sans KR", "Inter", sans-serif';
+            const displayTitle = state.title && state.title.trim() ? state.title.trim() : `${day.label} 여행 일정`;
+            ctx.fillText(displayTitle.slice(0, 20), 96, 200);
+
+            // 3. 타임라인 카드 그리기
+            let y = headerH + 20;
+            let dayCost = 0;
+
+            if (day.items.length === 0) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(60, y, W - 120, 180);
+                ctx.strokeStyle = '#bae6fd';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(60, y, W - 120, 180);
+                ctx.fillStyle = '#7dd3fc';
+                ctx.font = '600 30px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('등록된 일정이 없습니다.', W / 2, y + 100);
+                ctx.textAlign = 'left';
+            } else {
+                let curMin = timeToMinutes(day.startTime || '10:00');
+
+                day.items.forEach((item, idx) => {
+                    const startStr = minutesToTime(curMin);
+                    const dur = Number(item.duration) || 60;
+                    const endStr = minutesToTime(curMin + dur);
+                    curMin += dur;
+                    dayCost += Number(item.cost) || 0;
+
+                    // 그림자
+                    ctx.fillStyle = '#bae6fd';
+                    ctx.fillRect(68, y + 8, W - 120, cardH);
+
+                    // 카드 본체
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(60, y, W - 120, cardH);
+                    ctx.strokeStyle = '#7dd3fc';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(60, y, W - 120, cardH);
+
+                    // 좌측 시간 컬럼
+                    ctx.fillStyle = '#f0f9ff';
+                    ctx.fillRect(62, y + 2, 185, cardH - 4);
+                    ctx.fillStyle = '#0ea5e9';
+                    ctx.fillRect(92, y + 26, 46, 46);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '700 26px "Inter", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(String(idx + 1), 115, y + 58);
+
+                    ctx.textAlign = 'left';
+                    ctx.fillStyle = '#0c4a6e';
+                    ctx.font = '700 30px "Inter", sans-serif';
+                    ctx.fillText(startStr, 92, y + 114);
+                    ctx.fillStyle = '#0284c7';
+                    ctx.font = '500 22px "Inter", sans-serif';
+                    ctx.fillText(`~ ${endStr}`, 92, y + 148);
+
+                    // 우측 장소 정보
+                    const contentX = 278;
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.fillRect(contentX, y + 26, 86, 36);
+                    ctx.fillStyle = '#0369a1';
+                    ctx.font = '700 21px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(item.category || '명소', contentX + 43, y + 52);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#0c4a6e';
+                    ctx.font = '700 34px "Noto Sans KR", sans-serif';
+                    ctx.fillText((item.name || '').slice(0, 19), contentX + 102, y + 56);
+
+                    // 체류시간 & 비용
+                    ctx.fillStyle = '#0284c7';
+                    ctx.font = '500 24px "Noto Sans KR", sans-serif';
+                    const costText = item.cost > 0 ? `  ·  ${Number(item.cost).toLocaleString()}원` : '';
+                    ctx.fillText(`체류 ${dur}분${costText}`, contentX, y + 104);
+
+                    // 메모
+                    if (item.memo) {
+                        ctx.fillStyle = '#64748b';
+                        ctx.font = '400 23px "Noto Sans KR", sans-serif';
+                        ctx.fillText(item.memo.slice(0, 28), contentX, y + 148);
+                    }
+
+                    y += cardH;
+
+                    // 구간 이동 표시
+                    if (idx < day.items.length - 1) {
+                        const travelMin = estimateTravelMinutes(item, day.items[idx + 1]);
+                        curMin += travelMin;
+                        ctx.strokeStyle = '#7dd3fc';
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.moveTo(154, y + 4);
+                        ctx.lineTo(154, y + connectorH - 4);
+                        ctx.stroke();
+
+                        ctx.fillStyle = '#0284c7';
+                        ctx.font = '600 22px "Noto Sans KR", sans-serif';
+                        ctx.fillText(`✈️ 이동 약 ${travelMin}분`, 185, y + 36);
+                        y += connectorH;
+                    }
+                });
+            }
+
+            // 4. 하단 푸터
+            const footerY = H - 105;
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(60, footerY);
+            ctx.lineTo(W - 60, footerY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#0369a1';
+            ctx.font = '700 24px "Inter", "Noto Sans KR", sans-serif';
+            ctx.fillText(`✈️ SKYGRID`, 60, footerY + 52);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0284c7';
+            ctx.font = '600 24px "Noto Sans KR", sans-serif';
+            ctx.fillText(`${day.label} 예상 경비 ${dayCost.toLocaleString()}원`, W - 60, footerY + 52);
+            ctx.textAlign = 'left';
+        }
+
+        function triggerCanvasDownload(filename) {
+            const canvas = document.getElementById('exportCanvas');
+            if (!canvas) return;
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        function downloadSelectedDayImage() {
+            const day = state.days.find(d => d.id === exportSelectedDayId);
+            if (!day) return;
+            drawDayImageToCanvas(day.id);
+            const prefix = state.title && state.title.trim() ? state.title.trim().replace(/\s+/g, '_') : 'SKYGRID';
+            triggerCanvasDownload(`${prefix}_${day.label.replace(/\s+/g, '')}.png`);
+            showToast(`📱 ${day.label} 스마트폰 일정 이미지를 저장했습니다!`);
+        }
+
+        function downloadAllDaysImages() {
+            const prefix = state.title && state.title.trim() ? state.title.trim().replace(/\s+/g, '_') : 'SKYGRID';
+            state.days.forEach((day, idx) => {
+                setTimeout(() => {
+                    drawDayImageToCanvas(day.id);
+                    triggerCanvasDownload(`${prefix}_${day.label.replace(/\s+/g, '')}.png`);
+                    if (idx === state.days.length - 1) {
+                        drawDayImageToCanvas(exportSelectedDayId);
+                    }
+                }, idx * 350);
+            });
+            showToast(`📱 총 ${state.days.length}일차 이미지를 순차 저장합니다!`);
+        }
+
+        // HTML 인라인 이벤트 핸들러에서 접근 가능하도록 전역(window)에 바인딩
+        Object.assign(window, {
+            switchTrip,
+            createNewTrip,
+            openDeleteTripModal,
+            closeDeleteTripModal,
+            confirmDeleteTrip,
+            copyShareUrl,
+            updateTripTitle,
+            updateTravelerCount,
+            openExportModal,
+            closeExportModal,
+            selectExportDay,
+            downloadAllDaysImages,
+            downloadSelectedDayImage,
+            copyItineraryText,
+            openResetModal,
+            closeResetModal,
+            confirmReset,
+            switchMobileTab,
+            toggleBulkParser,
+            parseBulkPlaces,
+            addManualCandidate,
+            addNewDay,
+            selectDay,
+            deleteDay,
+            updateDayStartTime,
+            optimizeCurrentDayRoute,
+            openFullDayGoogleMapsRoute,
+            searchPlaceOnGoogleMap,
+            addSearchedPlace,
+            focusPlaceById,
+            showRouteByIndex,
+            deleteCandidate,
+            moveCandidateToActiveDay,
+            handleDragStart,
+            handleDragOver,
+            handleDragLeave,
+            handleDrop,
+            handleDragEnd,
+            moveTimelineItem,
+            moveItemBackToPool,
+            updateItemField
+        });
+
+        // 앱 시작
+        window.onload = function () {
+            loadStoreFromLocal();
+            checkIncomingSharedUrl();
+            renderAll(true);
+            syncMapToActiveDay();
+        };
+    </script>
+</body>
+</html>
