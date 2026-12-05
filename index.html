@@ -117,6 +117,10 @@
                 <span>🔗</span><span class="hidden sm:inline">링크 공유</span>
             </button>
 
+            <button onclick="toggleFlightStayPanel()" id="flightStayToggleBtn" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-bold px-2.5 py-1.5 transition-colors flex items-center gap-1" title="항공편 및 숙소 정보 설정">
+                <span>✈️</span><span class="hidden sm:inline">항공·숙소</span>
+            </button>
+
             <button onclick="openExportModal()" class="bg-sky-500 hover:bg-sky-600 border border-sky-600 text-white text-xs font-bold px-2.5 py-1.5 shadow-sharp-sm transition-colors flex items-center gap-1" title="날짜별 일정을 스마트폰용 사진으로 저장">
                 <span>📱</span><span class="hidden sm:inline">사진 저장</span>
             </button>
@@ -212,6 +216,26 @@
                 </div>
             </div>
 
+            <!-- 일정표 자체에서 바로 일정 추가 입력 바 -->
+            <form onsubmit="addDirectTimelineItem(event)" class="bg-sky-50/90 border-b border-sky-200 px-3.5 py-2 flex flex-wrap sm:flex-nowrap items-center gap-1.5 text-xs shrink-0">
+                <input id="directItemName" type="text" placeholder="일정표에 바로 추가할 장소명..." required class="flex-1 min-w-[130px] px-2.5 py-1 bg-white border border-sky-300 focus:border-sky-500 focus:outline-none">
+                <select id="directItemCategory" class="px-1.5 py-1 bg-white border border-sky-300 text-sky-800 focus:border-sky-500 focus:outline-none">
+                    <option value="명소">명소</option>
+                    <option value="식당">식당</option>
+                    <option value="카페">카페</option>
+                    <option value="숙소">숙소</option>
+                    <option value="이동">이동</option>
+                </select>
+                <input id="directItemTime" type="time" title="시작 시간 지정 (비우면 자동 계산)" class="px-1.5 py-1 bg-white border border-sky-300 font-bold text-sky-950 focus:border-sky-500 focus:outline-none">
+                <div class="flex items-center gap-1 bg-white border border-sky-300 px-1.5 py-1 text-sky-700">
+                    <input id="directItemDuration" type="number" min="5" step="5" value="60" class="w-10 text-center font-bold text-sky-950 focus:outline-none" title="체류 시간(분)">
+                    <span class="text-[11px]">분</span>
+                </div>
+                <button type="submit" class="px-3 py-1 bg-sky-500 hover:bg-sky-600 border border-sky-600 text-white font-bold shrink-0 transition-colors">
+                    + 일정 추가
+                </button>
+            </form>
+
             <!-- 모바일 전용 경비 요약 바 -->
             <div class="lg:hidden bg-sky-50/90 border-b border-sky-200 px-3.5 py-1.5 flex items-center justify-between text-[11px] shrink-0">
                 <div class="flex items-center gap-1.5">
@@ -222,6 +246,64 @@
                 </div>
                 <div class="text-sky-800">
                     총 <strong id="mobileTotalCost">0원</strong> · 1인 <strong id="mobilePerPersonCost" class="text-sky-600">0원</strong>
+                </div>
+            </div>
+
+            <!-- ✈️ 항공편 & 🏨 숙소 요약 바 + 설정 패널 -->
+            <div class="bg-white/95 border-b border-sky-200 shrink-0">
+                <!-- 한 줄 요약 바 -->
+                <div onclick="toggleFlightStayPanel()" class="px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] cursor-pointer hover:bg-sky-50/70 transition-colors">
+                    <div id="flightStaySummaryBar" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sky-800"></div>
+                    <span id="flightStayChevron" class="text-[10px] font-bold text-sky-500 shrink-0">설정 열기 ▼</span>
+                </div>
+
+                <!-- 펼침 설정 폼 -->
+                <div id="flightStayDetailPanel" class="hidden px-3.5 py-3 bg-sky-50/70 border-t border-sky-200 grid grid-cols-1 xl:grid-cols-2 gap-2.5 text-xs">
+                    <!-- 항공편 설정 카드 -->
+                    <div class="bg-white border border-sky-300 p-2.5 space-y-2 shadow-sharp-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sky-950 flex items-center gap-1"><span>✈️</span><span>항공편 시간 설정</span></span>
+                            <span class="text-[10px] text-sky-500">출발 · 도착</span>
+                        </div>
+                        <!-- 가는편 -->
+                        <div class="grid grid-cols-12 gap-1.5 items-center">
+                            <span class="col-span-2 text-[11px] font-bold text-sky-700">가는편</span>
+                            <input id="flightOutRouteInput" type="text" placeholder="노선/편명 (예: 김포→제주)" onchange="updateFlightInfo('outbound', 'route', this.value)" class="col-span-4 px-2 py-1 text-[11px] bg-sky-50/40 border border-sky-200 focus:border-sky-500 focus:bg-white focus:outline-none">
+                            <div class="col-span-6 flex items-center gap-1">
+                                <input id="flightOutDepInput" type="time" onchange="updateFlightInfo('outbound', 'depTime', this.value)" class="w-full px-1.5 py-1 text-[11px] font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none" title="가는편 출발 시간">
+                                <span class="text-sky-400 text-[10px]">→</span>
+                                <input id="flightOutArrInput" type="time" onchange="updateFlightInfo('outbound', 'arrTime', this.value)" class="w-full px-1.5 py-1 text-[11px] font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none" title="가는편 도착 시간">
+                            </div>
+                        </div>
+                        <!-- 오는편 -->
+                        <div class="grid grid-cols-12 gap-1.5 items-center">
+                            <span class="col-span-2 text-[11px] font-bold text-sky-700">오는편</span>
+                            <input id="flightInRouteInput" type="text" placeholder="노선/편명 (예: 제주→김포)" onchange="updateFlightInfo('inbound', 'route', this.value)" class="col-span-4 px-2 py-1 text-[11px] bg-sky-50/40 border border-sky-200 focus:border-sky-500 focus:bg-white focus:outline-none">
+                            <div class="col-span-6 flex items-center gap-1">
+                                <input id="flightInDepInput" type="time" onchange="updateFlightInfo('inbound', 'depTime', this.value)" class="w-full px-1.5 py-1 text-[11px] font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none" title="오는편 출발 시간">
+                                <span class="text-sky-400 text-[10px]">→</span>
+                                <input id="flightInArrInput" type="time" onchange="updateFlightInfo('inbound', 'arrTime', this.value)" class="w-full px-1.5 py-1 text-[11px] font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none" title="오는편 도착 시간">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 숙소 설정 카드 -->
+                    <div class="bg-white border border-sky-300 p-2.5 space-y-2 shadow-sharp-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sky-950 flex items-center gap-1"><span>🏨</span><span>숙소 · 입실/퇴실 설정</span></span>
+                            <button type="button" onclick="focusStayOnGoogleMap()" class="text-[10px] font-bold text-sky-600 hover:text-sky-900 underline">숙소 지도 보기 ↗</button>
+                        </div>
+                        <div class="grid grid-cols-12 gap-1.5 items-center">
+                            <input id="stayNameInput" type="text" placeholder="숙소 이름 입력 (예: 애월 오션 호텔)" onchange="updateStayInfo('name', this.value)" class="col-span-6 px-2 py-1 text-[11px] font-bold bg-sky-50/40 border border-sky-200 focus:border-sky-500 focus:bg-white focus:outline-none">
+                            <div class="col-span-6 flex items-center gap-1 text-[11px]">
+                                <span class="text-sky-600 shrink-0">입실</span>
+                                <input id="stayCheckInInput" type="time" onchange="updateStayInfo('checkIn', this.value)" class="w-full px-1 py-1 font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none">
+                                <span class="text-sky-600 shrink-0">퇴실</span>
+                                <input id="stayCheckOutInput" type="time" onchange="updateStayInfo('checkOut', this.value)" class="w-full px-1 py-1 font-bold bg-white border border-sky-200 focus:border-sky-500 focus:outline-none">
+                            </div>
+                        </div>
+                        <input id="stayMemoInput" type="text" placeholder="숙소 메모 (주소, 호실, 현관 비밀번호, 주차 안내 등)" onchange="updateStayInfo('memo', this.value)" class="w-full px-2 py-1 text-[11px] bg-sky-50/40 border border-sky-200 focus:border-sky-500 focus:bg-white focus:outline-none">
+                    </div>
                 </div>
             </div>
 
@@ -353,6 +435,16 @@
                 travelerCount: 2,
                 activeDayId: 'day-1',
                 updatedAt: Date.now(),
+                flight: {
+                    outbound: { route: '', depTime: '', arrTime: '' },
+                    inbound: { route: '', depTime: '', arrTime: '' }
+                },
+                stay: {
+                    name: '',
+                    checkIn: '15:00',
+                    checkOut: '11:00',
+                    memo: ''
+                },
                 candidates: [],
                 days: [
                     {
@@ -372,6 +464,16 @@
                 travelerCount: 2,
                 activeDayId: 'day-1',
                 updatedAt: Date.now(),
+                flight: {
+                    outbound: { route: '김포 → 제주', depTime: '08:30', arrTime: '09:40' },
+                    inbound: { route: '제주 → 김포', depTime: '19:30', arrTime: '20:40' }
+                },
+                stay: {
+                    name: '애월 바다뷰 호텔',
+                    checkIn: '15:00',
+                    checkOut: '11:00',
+                    memo: '지하 주차장 무료 이용'
+                },
                 candidates: [
                     { id: 'c-1', name: '오설록 티뮤지엄', category: '카페', duration: 60, cost: 18000, memo: '녹차 아이스크림 필수', lat: 33.3059, lng: 126.2894 },
                     { id: 'c-2', name: '협재 해수욕장', category: '명소', duration: 90, cost: 0, memo: '노을 시간대 추천', lat: 33.3943, lng: 126.2397 },
@@ -401,6 +503,24 @@
             };
         }
 
+        function ensureFlightStayDefaults(trip) {
+            if (!trip.flight) {
+                trip.flight = {
+                    outbound: { route: '', depTime: '', arrTime: '' },
+                    inbound: { route: '', depTime: '', arrTime: '' }
+                };
+            } else {
+                trip.flight.outbound = { route: '', depTime: '', arrTime: '', ...(trip.flight.outbound || {}) };
+                trip.flight.inbound = { route: '', depTime: '', arrTime: '', ...(trip.flight.inbound || {}) };
+            }
+            if (!trip.stay) {
+                trip.stay = { name: '', checkIn: '15:00', checkOut: '11:00', memo: '' };
+            } else {
+                trip.stay = { name: '', checkIn: '15:00', checkOut: '11:00', memo: '', ...trip.stay };
+            }
+            return trip;
+        }
+
         let store = {
             currentTripId: 'trip-default',
             trips: {}
@@ -421,7 +541,7 @@
                         if (!store.trips[store.currentTripId]) {
                             store.currentTripId = Object.keys(store.trips)[0];
                         }
-                        state = store.trips[store.currentTripId];
+                        state = ensureFlightStayDefaults(store.trips[store.currentTripId]);
                         return;
                     }
                 }
@@ -469,7 +589,7 @@
         function switchTrip(tripId) {
             if (!store.trips[tripId]) return;
             store.currentTripId = tripId;
-            state = store.trips[tripId];
+            state = ensureFlightStayDefaults(store.trips[tripId]);
             saveState();
             renderAll(true);
             syncMapToActiveDay();
@@ -547,6 +667,10 @@
             while (arr.length > 2 && (arr[arr.length - 1] === '' || arr[arr.length - 1] === 0)) {
                 arr.pop();
             }
+            if (item.fixedStartTime) {
+                while (arr.length < 7) arr.push(null);
+                arr[7] = item.fixedStartTime;
+            }
             return arr;
         }
 
@@ -558,12 +682,16 @@
                 duration: Number(arr[2]) || 60,
                 cost: Number(arr[3]) || 0,
                 memo: arr[4] || '',
-                ...(arr[5] != null && arr[6] != null ? { lat: arr[5], lng: arr[6] } : {})
+                ...(arr[5] != null && arr[6] != null ? { lat: arr[5], lng: arr[6] } : {}),
+                ...(arr[7] ? { fixedStartTime: arr[7] } : {})
             };
         }
 
         function encodeTripToUrlHash(tripObj) {
-            // 긴 JSON 키 이름을 제거한 초경량 배열 포맷
+            ensureFlightStayDefaults(tripObj);
+            const f = tripObj.flight;
+            const s = tripObj.stay;
+            // 긴 JSON 키 이름을 제거한 초경량 배열 포맷 (항공편·숙소 포함)
             const compact = [
                 tripObj.title || '',
                 Number(tripObj.travelerCount) || 2,
@@ -571,7 +699,14 @@
                 (tripObj.days || []).map(d => [
                     d.startTime === '10:00' ? '' : (d.startTime || '10:00'),
                     (d.items || []).map(packItemCompact)
-                ])
+                ]),
+                [
+                    f.outbound.route || '', f.outbound.depTime || '', f.outbound.arrTime || '',
+                    f.inbound.route || '', f.inbound.depTime || '', f.inbound.arrTime || ''
+                ],
+                [
+                    s.name || '', s.checkIn || '', s.checkOut || '', s.memo || ''
+                ]
             ];
             const rawStr = JSON.stringify(compact);
             if (window.LZString) {
@@ -605,13 +740,25 @@
                     startTime: dArr[0] || '10:00',
                     items: (dArr[1] || []).map((it, iIdx) => unpackItemCompact(it, `i${dIdx}`, iIdx))
                 }));
-                return {
+                const fArr = compact[4] || [];
+                const sArr = compact[5] || [];
+                return ensureFlightStayDefaults({
                     title: compact[0] || '',
                     travelerCount: Number(compact[1]) || 2,
                     activeDayId: days[0]?.id || 'day-1',
                     candidates: (compact[2] || []).map((it, cIdx) => unpackItemCompact(it, 'c', cIdx)),
-                    days
-                };
+                    days,
+                    flight: {
+                        outbound: { route: fArr[0] || '', depTime: fArr[1] || '', arrTime: fArr[2] || '' },
+                        inbound: { route: fArr[3] || '', depTime: fArr[4] || '', arrTime: fArr[5] || '' }
+                    },
+                    stay: {
+                        name: sArr[0] || '',
+                        checkIn: sArr[1] || '15:00',
+                        checkOut: sArr[2] || '11:00',
+                        memo: sArr[3] || ''
+                    }
+                });
             }
 
             // 2) 기존 구버전(#trip=...) 하위 호환
@@ -621,7 +768,7 @@
                 const binary = atob(base64);
                 const bytes = new Uint8Array(binary.length);
                 for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-                return JSON.parse(new TextDecoder().decode(bytes));
+                return ensureFlightStayDefaults(JSON.parse(new TextDecoder().decode(bytes)));
             }
             return null;
         }
@@ -908,17 +1055,115 @@
          * ==========================================
          */
         function renderAll(skipSave = false) {
+            ensureFlightStayDefaults(state);
             const titleEl = document.getElementById('tripTitleInput');
             if (titleEl && document.activeElement !== titleEl) {
                 titleEl.value = state.title || '';
             }
             renderTripSelector();
+            renderFlightAndStay();
             renderCandidates();
             renderDayTabs();
             renderTimeline();
             renderCostSummary();
             if (!skipSave) {
                 saveState();
+            }
+        }
+
+        function toggleFlightStayPanel() {
+            const panel = document.getElementById('flightStayDetailPanel');
+            const chevron = document.getElementById('flightStayChevron');
+            if (!panel) return;
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) {
+                panel.classList.remove('hidden');
+                if (chevron) chevron.textContent = '접기 ▲';
+            } else {
+                panel.classList.add('hidden');
+                if (chevron) chevron.textContent = '설정 열기 ▼';
+            }
+        }
+
+        function updateFlightInfo(leg, field, value) {
+            ensureFlightStayDefaults(state);
+            state.flight[leg][field] = value;
+            renderFlightAndStay();
+            saveState();
+        }
+
+        function updateStayInfo(field, value) {
+            ensureFlightStayDefaults(state);
+            state.stay[field] = value;
+            renderFlightAndStay();
+            saveState();
+        }
+
+        function focusStayOnGoogleMap() {
+            ensureFlightStayDefaults(state);
+            const stayName = (state.stay.name || '').trim();
+            if (!stayName) {
+                showToast('숙소 이름을 먼저 입력해 주세요.');
+                return;
+            }
+            updateGoogleMap(stayName, `🏨 숙소 위치: ${stayName}`);
+            if (window.innerWidth < 1024) {
+                switchMobileTab('map');
+            }
+        }
+
+        function renderFlightAndStay() {
+            ensureFlightStayDefaults(state);
+            const { outbound, inbound } = state.flight;
+            const stay = state.stay;
+
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && document.activeElement !== el) el.value = val || '';
+            };
+            setVal('flightOutRouteInput', outbound.route);
+            setVal('flightOutDepInput', outbound.depTime);
+            setVal('flightOutArrInput', outbound.arrTime);
+            setVal('flightInRouteInput', inbound.route);
+            setVal('flightInDepInput', inbound.depTime);
+            setVal('flightInArrInput', inbound.arrTime);
+            setVal('stayNameInput', stay.name);
+            setVal('stayCheckInInput', stay.checkIn);
+            setVal('stayCheckOutInput', stay.checkOut);
+            setVal('stayMemoInput', stay.memo);
+
+            const summaryBar = document.getElementById('flightStaySummaryBar');
+            if (!summaryBar) return;
+
+            const hasOut = outbound.route || outbound.depTime || outbound.arrTime;
+            const hasIn = inbound.route || inbound.depTime || inbound.arrTime;
+            const hasStay = stay.name || stay.checkIn || stay.checkOut;
+
+            const parts = [];
+            if (hasOut) {
+                const timeStr = (outbound.depTime || outbound.arrTime)
+                    ? ` ${outbound.depTime || '--:--'}→${outbound.arrTime || '--:--'}`
+                    : '';
+                parts.push(`<span><strong class="text-sky-950">✈️ 가는편</strong> ${escapeHtml(outbound.route)}${timeStr}</span>`);
+            }
+            if (hasIn) {
+                const timeStr = (inbound.depTime || inbound.arrTime)
+                    ? ` ${inbound.depTime || '--:--'}→${inbound.arrTime || '--:--'}`
+                    : '';
+                parts.push(`<span><strong class="text-sky-950">✈️ 오는편</strong> ${escapeHtml(inbound.route)}${timeStr}</span>`);
+            }
+            if (hasStay) {
+                const stayLabel = stay.name ? escapeHtml(stay.name) : '숙소';
+                const checkStr = (stay.checkIn || stay.checkOut)
+                    ? ` (입실 ${stay.checkIn || '--:--'} · 퇴실 ${stay.checkOut || '--:--'})`
+                    : '';
+                parts.push(`<span><strong class="text-sky-950">🏨 ${stayLabel}</strong>${checkStr}</span>`);
+            }
+
+            if (parts.length === 0) {
+                summaryBar.innerHTML = `<span class="text-sky-500">✈️ 항공편(가는편·오는편 시간)과 🏨 숙소(입실·퇴실)를 설정하려면 클릭하세요.</span>`;
+            } else {
+                summaryBar.innerHTML = parts.join('<span class="text-sky-300">|</span>');
             }
         }
 
@@ -1009,6 +1254,9 @@
             let html = '';
 
             day.items.forEach((item, idx) => {
+                if (item.fixedStartTime) {
+                    currentMin = timeToMinutes(item.fixedStartTime);
+                }
                 const startStr = minutesToTime(currentMin);
                 const duration = Math.max(5, Number(item.duration) || 60);
                 const endStr = minutesToTime(currentMin + duration);
@@ -1026,11 +1274,18 @@
                     >
                         <div class="flex items-start justify-between gap-2">
                             <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                                <!-- 순번 및 시간 배지 -->
-                                <div class="flex flex-col items-center shrink-0">
+                                <!-- 순번 및 시간 직접 수정 배지 -->
+                                <div class="flex flex-col items-center shrink-0 w-[68px]">
                                     <span class="w-6 h-6 bg-sky-500 text-white text-xs font-bold flex items-center justify-center border border-sky-600">${idx + 1}</span>
-                                    <span class="text-[10px] font-bold text-sky-700 mt-1">${startStr}</span>
-                                    <span class="text-[9px] text-sky-400">~${endStr}</span>
+                                    <input
+                                        type="time"
+                                        value="${startStr}"
+                                        onchange="updateItemStartTime('${item.id}', this.value)"
+                                        title="시작 시간 직접 수정"
+                                        class="mt-1 w-full text-[10px] font-bold text-center border ${item.fixedStartTime ? 'bg-sky-100 border-sky-500 text-sky-950' : 'bg-sky-50/70 border-sky-200 text-sky-800'} px-0.5 py-0.5 focus:outline-none focus:border-sky-600"
+                                    >
+                                    <span class="text-[9px] text-sky-400 mt-0.5">~${endStr}</span>
+                                    ${item.fixedStartTime ? `<button type="button" onclick="clearItemFixedTime('${item.id}')" class="text-[9px] text-sky-600 hover:text-sky-950 underline mt-0.5" title="자동 시간 계산으로 복귀">자동</button>` : ''}
                                 </div>
 
                                 <!-- 장소 정보 -->
@@ -1321,6 +1576,70 @@
             renderAll();
         }
 
+        function updateItemStartTime(id, timeVal) {
+            const day = getActiveDay();
+            if (!day) return;
+            const item = day.items.find(i => i.id === id);
+            if (!item) return;
+
+            item.fixedStartTime = timeVal || '';
+            if (day.items[0]?.id === id && timeVal) {
+                day.startTime = timeVal;
+            }
+            renderAll();
+            if (timeVal) {
+                showToast(`⏰ '${item.name}' 시작 시간을 ${timeVal}로 설정했습니다.`);
+            }
+        }
+
+        function clearItemFixedTime(id) {
+            const day = getActiveDay();
+            if (!day) return;
+            const item = day.items.find(i => i.id === id);
+            if (!item) return;
+            delete item.fixedStartTime;
+            renderAll();
+            showToast('자동 시간 계산으로 되돌렸습니다.');
+        }
+
+        function addDirectTimelineItem(e) {
+            e.preventDefault();
+            const day = getActiveDay();
+            if (!day) return;
+
+            const nameInput = document.getElementById('directItemName');
+            const catSelect = document.getElementById('directItemCategory');
+            const timeInput = document.getElementById('directItemTime');
+            const durInput = document.getElementById('directItemDuration');
+
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            const fixedTime = timeInput.value || '';
+            const duration = Math.max(5, parseInt(durInput.value, 10) || 60);
+
+            const newItem = {
+                id: 'i-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                name,
+                category: catSelect.value || detectCategory(name),
+                duration,
+                cost: 0,
+                memo: '',
+                ...(fixedTime ? { fixedStartTime: fixedTime } : {})
+            };
+
+            if (day.items.length === 0 && fixedTime) {
+                day.startTime = fixedTime;
+            }
+
+            day.items.push(newItem);
+            nameInput.value = '';
+            timeInput.value = '';
+            renderAll();
+            updateGoogleMap(name, `📍 ${day.label} 추가: ${name}`);
+            showToast(`✈️ '${name}' 일정을 ${day.label}에 바로 추가했습니다.`);
+        }
+
         function moveTimelineItem(index, delta) {
             const day = getActiveDay();
             if (!day) return;
@@ -1412,8 +1731,24 @@
          * ==========================================
          */
         function copyItineraryText() {
+            ensureFlightStayDefaults(state);
             const title = state.title ? `✈️ ${state.title}\n\n` : '✈️ 여행 일정표\n\n';
             let text = title;
+
+            const { outbound, inbound } = state.flight;
+            const stay = state.stay;
+            if (outbound.route || outbound.depTime || outbound.arrTime) {
+                text += `✈️ 가는편: ${outbound.route || ''} (${outbound.depTime || '--:--'} → ${outbound.arrTime || '--:--'})\n`;
+            }
+            if (inbound.route || inbound.depTime || inbound.arrTime) {
+                text += `✈️ 오는편: ${inbound.route || ''} (${inbound.depTime || '--:--'} → ${inbound.arrTime || '--:--'})\n`;
+            }
+            if (stay.name || stay.checkIn || stay.checkOut) {
+                text += `🏨 숙소: ${stay.name || '미정'} (입실 ${stay.checkIn || '--:--'} / 퇴실 ${stay.checkOut || '--:--'})${stay.memo ? ' · ' + stay.memo : ''}\n`;
+            }
+            if (outbound.route || outbound.depTime || inbound.route || inbound.depTime || stay.name) {
+                text += '\n';
+            }
 
             state.days.forEach(day => {
                 text += `[${day.label}] (출발 ${day.startTime || '10:00'})\n`;
@@ -1423,6 +1758,9 @@
                 }
                 let cur = timeToMinutes(day.startTime || '10:00');
                 day.items.forEach((item, idx) => {
+                    if (item.fixedStartTime) {
+                        cur = timeToMinutes(item.fixedStartTime);
+                    }
                     const start = minutesToTime(cur);
                     const dur = Number(item.duration) || 60;
                     const end = minutesToTime(cur + dur);
@@ -1507,12 +1845,29 @@
         }
 
         function drawDayImageToCanvas(dayId) {
+            ensureFlightStayDefaults(state);
             const canvas = document.getElementById('exportCanvas');
-            const day = state.days.find(d => d.id === dayId);
+            const dayIdx = state.days.findIndex(d => d.id === dayId);
+            const day = state.days[dayIdx];
             if (!canvas || !day) return;
 
+            // 첫날(가는편+숙소) 또는 마지막날(오는편+숙소) 상단 정보 배너 높이 계산
+            const isFirstDay = dayIdx === 0;
+            const isLastDay = dayIdx === state.days.length - 1;
+            const infoLines = [];
+            if (isFirstDay && (state.flight.outbound.route || state.flight.outbound.depTime || state.flight.outbound.arrTime)) {
+                infoLines.push(`✈️ 가는편: ${state.flight.outbound.route || ''} ${state.flight.outbound.depTime || '--:--'} → ${state.flight.outbound.arrTime || '--:--'}`.trim());
+            }
+            if (isLastDay && (state.flight.inbound.route || state.flight.inbound.depTime || state.flight.inbound.arrTime)) {
+                infoLines.push(`✈️ 오는편: ${state.flight.inbound.route || ''} ${state.flight.inbound.depTime || '--:--'} → ${state.flight.inbound.arrTime || '--:--'}`.trim());
+            }
+            if (state.stay.name) {
+                infoLines.push(`🏨 숙소: ${state.stay.name} (입실 ${state.stay.checkIn || '--:--'} · 퇴실 ${state.stay.checkOut || '--:--'})`);
+            }
+
+            const infoBannerH = infoLines.length > 0 ? (infoLines.length * 42 + 34) : 0;
             const W = 1080;
-            const headerH = 270;
+            const headerH = 270 + infoBannerH;
             const cardH = 185;
             const connectorH = 56;
             const footerH = 150;
@@ -1565,6 +1920,22 @@
             const displayTitle = state.title && state.title.trim() ? state.title.trim() : `${day.label} 여행 일정`;
             ctx.fillText(displayTitle.slice(0, 20), 96, 200);
 
+            // 항공·숙소 요약 배너 (설정된 경우)
+            if (infoLines.length > 0) {
+                const bannerY = 250;
+                ctx.fillStyle = '#f0f9ff';
+                ctx.fillRect(60, bannerY, W - 120, infoBannerH - 14);
+                ctx.strokeStyle = '#7dd3fc';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(60, bannerY, W - 120, infoBannerH - 14);
+
+                ctx.fillStyle = '#0369a1';
+                ctx.font = '600 23px "Noto Sans KR", "Inter", sans-serif';
+                infoLines.forEach((line, lIdx) => {
+                    ctx.fillText(line.slice(0, 44), 88, bannerY + 40 + lIdx * 40);
+                });
+            }
+
             // 3. 타임라인 카드 그리기
             let y = headerH + 20;
             let dayCost = 0;
@@ -1584,6 +1955,9 @@
                 let curMin = timeToMinutes(day.startTime || '10:00');
 
                 day.items.forEach((item, idx) => {
+                    if (item.fixedStartTime) {
+                        curMin = timeToMinutes(item.fixedStartTime);
+                    }
                     const startStr = minutesToTime(curMin);
                     const dur = Number(item.duration) || 60;
                     const endStr = minutesToTime(curMin + dur);
@@ -1727,6 +2101,10 @@
             closeDeleteTripModal,
             confirmDeleteTrip,
             copyShareUrl,
+            toggleFlightStayPanel,
+            updateFlightInfo,
+            updateStayInfo,
+            focusStayOnGoogleMap,
             updateTripTitle,
             updateTravelerCount,
             openExportModal,
@@ -1761,7 +2139,10 @@
             handleDragEnd,
             moveTimelineItem,
             moveItemBackToPool,
-            updateItemField
+            updateItemField,
+            updateItemStartTime,
+            clearItemFixedTime,
+            addDirectTimelineItem
         });
 
         // 앱 시작
